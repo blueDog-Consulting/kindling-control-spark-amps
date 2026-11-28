@@ -70,7 +70,7 @@ Committed notes are read from the tag's commit, so `v0.2.0` ships exactly `relea
 | Desktop | `src/`, `desktop/`, `build/` (icons), `package.json`, `package-lock.json` | Windows `.exe` (NSIS), Linux `.AppImage` + `.deb` |
 | iOS (compile check) | `src/`, `ios/`, `capacitor.config.json`, `package.json`, `package-lock.json` | nothing published: an unsigned iOS Simulator app, kept as the `ios-simulator-app` workflow artifact |
 
-- Changes that only touch docs, tests, tools or `telemetry/` build nothing. The error-report Worker in `telemetry/` is deployed by hand with wrangler ([TELEMETRY.md](TELEMETRY.md)).
+- Changes that only touch docs, tests, tools or `telemetry/` build nothing. The error-report Worker in `telemetry/` isn't part of a release: Cloudflare Workers Builds deploys it on every push to `main` ([TELEMETRY.md](TELEMETRY.md#deploys)).
 - An app that is skipped keeps its downloads on the earlier release, and the release notes say so.
 - The first tag (no earlier `v*` tag) builds everything.
 

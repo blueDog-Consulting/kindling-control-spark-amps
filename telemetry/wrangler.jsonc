@@ -1,5 +1,7 @@
-// Anonymous error reports from the KindlingControl apps. Deploy from this folder:
+// Anonymous error reports from the KindlingControl apps. Cloudflare Workers Builds deploys this on every push to
+// main (docs/TELEMETRY.md#deploys); by hand, from this folder:
 //   npx wrangler deploy
+// No `previews` block on purpose: preview builds are off, so a preview never shares the production DB and token.
 // See docs/TELEMETRY.md.
 {
   "name": "kindling-errors",

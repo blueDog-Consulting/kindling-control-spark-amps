@@ -87,7 +87,7 @@ npx wrangler login                                   # once
 npx wrangler d1 create kindling-errors               # once: paste the id into wrangler.jsonc
 npx wrangler d1 execute kindling-errors --remote --file schema.sql
 npx wrangler secret put GITHUB_TOKEN                 # optional: lets it open issues
-npx wrangler deploy
+npx wrangler deploy                                  # first deploy; later ones are automatic (below)
 ```
 
 - It deploys as `kindling-errors` on the custom domain `errors.kindlingcontrol.app`. The route names its zone (`"zone_name": "kindlingcontrol.app"`), because wrangler can't always infer it and fails with *Can't infer zone from route* (code 10082). The zone must be in the same Cloudflare account you deploy to (`npx wrangler whoami` shows which account that is). Remove any existing DNS record for `errors.kindlingcontrol.app` first: a custom domain creates its own. To use another host, change `routes` in `wrangler.jsonc` **and** `ENDPOINT` in `src/app/telemetry.js`.
@@ -97,6 +97,16 @@ npx wrangler deploy
 - Without the D1 binding the Worker only logs; without the token it counts but opens no issues.
 - Forks: set `ENDPOINT` to your own Worker, or to `''` to send nothing (the Settings switch and first-run question then disappear).
 - Check the bundle without deploying: `npx wrangler deploy --dry-run --outdir /tmp/kindling-errors`.
+
+## Deploys
+
+The Worker is connected to this repository with [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) (Cloudflare dashboard → **Workers & Pages → kindling-errors → Settings → Build**). Every push to `main` installs the repo's dev dependencies and runs `npx wrangler deploy` from `telemetry/`, so:
+
+- **A merge is a deploy.** Changes to `telemetry/` and to `src/app/telemetry.js` (the Worker bundles its `sanitizeReport()`, `sanitizeLog()` and scrubbing) go live a few minutes after merging. There is no separate redeploy step. Check the build under the Worker's **Deployments** tab, or **Workers Builds: kindling-errors** on the merge commit.
+- **Schema and secrets are still manual.** Workers Builds only deploys the code and `wrangler.jsonc`. Before merging a change that needs a new table or column, apply `schema.sql` to the remote database (`npx wrangler d1 execute kindling-errors --remote --file schema.sql`, safe to re-run). Set new secrets with `npx wrangler secret put` first too. Otherwise the new code goes live against the old database.
+- **No preview builds.** Builds for non-production branches are turned off in the build settings (**Branch control**). `wrangler.jsonc` deliberately has no `previews` block, because a preview Worker would share the production D1 database and `GITHUB_TOKEN`, and forged test reports could open real `error-report` issues and start the auto-fix workflow. With preview builds on and no `previews` block, `npx wrangler preview` fails with *Your Wrangler configuration is missing a `previews` block*, which shows as a red **Workers Builds: kindling-errors** check on pull requests. To bring previews back, add a `previews` block that points at a separate preview-only D1 database and rate-limit namespaces and sets no `GITHUB_TOKEN`.
+- `npx wrangler deploy` by hand still works, for example to roll a fix out before it merges, but the next push to `main` deploys `main` over it.
+- Forks don't get any of this. Connect your own Worker, or deploy by hand.
 
 ## Issues
 
