@@ -54,9 +54,9 @@ export class MsgWriter {
     return this.byte(0x90 + n);
   }
 
-  /** fixstr (<=31 chars) or str8 for longer strings. */
+  /** fixstr (<=31 bytes) or str8 for longer strings, UTF-8 encoded. */
   str(s) {
-    const b = asciiBytes(s);
+    const b = strBytes(s);
     if (b.length <= 31) this.byte(0xa0 + b.length);
     else this.byte(0xd9).byte(b.length);
     return this.raw(b);
@@ -64,7 +64,7 @@ export class MsgWriter {
 
   /** str8 (0xd9) regardless of length — used for preset UUIDs. */
   longStr(s) {
-    const b = asciiBytes(s);
+    const b = strBytes(s);
     return this.byte(0xd9).byte(b.length).raw(b);
   }
 
@@ -73,7 +73,7 @@ export class MsgWriter {
    * a fixint holding the length, followed by a normal fixstr.
    */
   prefixedStr(s) {
-    const b = asciiBytes(s);
+    const b = strBytes(s);
     return this.byte(b.length).byte(0xa0 + b.length).raw(b);
   }
 
@@ -89,10 +89,28 @@ export class MsgWriter {
   }
 }
 
-function asciiBytes(s) {
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
-  return out;
+// Strings on the wire are UTF-8: the official app stores preset names typed
+// with "smart" punctuation (e.g. ’ = E2 80 99) as UTF-8 bytes. Reading them one
+// byte per character turned "Can’t Stop" into "Canâ\x80\x99t Stop" (issue #8).
+const utf8 = new TextEncoder();
+const utf8Strict = new TextDecoder('utf-8', { fatal: true });
+
+/** UTF-8 bytes of s; str8 holds at most 255 bytes. */
+function strBytes(s) {
+  const b = utf8.encode(String(s));
+  if (b.length > 0xff) throw new RangeError(`string too long for the amp (${b.length} bytes, max 255)`);
+  return b;
+}
+
+/** UTF-8 when the bytes are valid UTF-8, otherwise one byte per character (Latin-1), as before. */
+export function decodeStr(bytes) {
+  try {
+    return utf8Strict.decode(bytes);
+  } catch {
+    let s = '';
+    for (const c of bytes) s += String.fromCharCode(c);
+    return s;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -170,8 +188,9 @@ export class MsgReader {
       this.byte();
       len = this.byte();
     } else throw new TypeError(`expected string, got 0x${hex(t)} at ${this.pos - 1}`);
-    let s = '';
-    for (let i = 0; i < len; i++) s += String.fromCharCode(this.byte());
+    if (this.pos + len > this.b.length) throw new RangeError('read past end of message');
+    const s = decodeStr(this.b.subarray(this.pos, this.pos + len));
+    this.pos += len;
     return s;
   }
 

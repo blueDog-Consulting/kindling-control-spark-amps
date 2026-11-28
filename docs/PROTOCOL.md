@@ -59,9 +59,11 @@ The payload is roughly [msgpack](https://msgpack.org):
 | `00`–`7F` | small int |
 | `CC xx` / `CD xx xx` / `CE ×4` | uint8 / uint16 / uint32 |
 | `90+n` | array of *n* |
-| `A0+n …` | string of *n* ≤ 31 chars |
-| `D9 n …` | string of *n* chars (used for UUIDs and long names) |
+| `A0+n …` | string of *n* ≤ 31 bytes |
+| `D9 n …` | string of *n* bytes, at most 255 (used for UUIDs and long names) |
 | `n A0+n …` | **"prefixed" string**: a length byte, then a normal fixstr. Used for effect names in `01 04`, `01 06`, `01 15`, `03 37`, `03 06` and others |
+
+String lengths count **bytes**, and the bytes are **UTF-8**: the official app stores a preset name typed with a curly apostrophe (`’`) as `E2 80 99`. The codec reads and writes UTF-8 (issue #8); bytes that aren't valid UTF-8 are read one character per byte (Latin-1), as before. Effect names are plain ASCII, so their bytes are unchanged.
 | `C2` / `C3` | false / true |
 | `CA ×4` | float32, big-endian |
 
