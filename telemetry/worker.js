@@ -18,6 +18,12 @@
 // log…). It is logged in full to Workers Logs with a random log_id and, with DB and
 // GITHUB_TOKEN, opened as a GitHub issue labelled `console-log` that links back to that
 // log entry. The issue never contains the log itself, because issues are public.
+//
+// Abuse: the endpoints are public and `first` is whatever the client says, so the Worker
+// rate-limits with Cloudflare's Rate Limiting bindings (REPORT_LIMIT keyed by fingerprint,
+// GLOBAL_LIMIT for everything, LOG_LIMIT for Console logs; never keyed by IP or anything
+// about the sender), and only opens an error issue once the error has been reported on
+// ISSUE_MIN_DAYS different days, so a burst of forged reports can't open one by itself.
 
 import { sanitizeReport, sanitizeLog, fingerprint } from '../src/app/telemetry.js';
 
@@ -51,6 +57,10 @@ export async function handle(request, env = {}, ctx = { waitUntil: () => {} }, l
   if (!report) return new Response('bad report', { status: 400, headers: CORS });
 
   const fp = await fingerprint(report);
+  if (!(await allowed(env.GLOBAL_LIMIT, 'report')) || !(await allowed(env.REPORT_LIMIT, fp))) {
+    log.warn({ event: 'rate_limited', fingerprint: fp });
+    return new Response('too many reports', { status: 429, headers: { ...CORS, 'Retry-After': '60' } });
+  }
   // One structured log line per report; Workers Logs indexes each field.
   log.error({ event: 'client_error', fingerprint: fp, ...report });
   if (env.DB) ctx.waitUntil(track(env, fp, report, log).catch((err) => log.warn({ event: 'track_failed', fingerprint: fp, error: String(err?.message ?? err) })));
@@ -68,6 +78,10 @@ async function handleLog(request, env, ctx, log) {
   }
   const report = sanitizeLog(input);
   if (!report) return new Response('bad log', { status: 400, headers: CORS });
+  if (!(await allowed(env.GLOBAL_LIMIT, 'log')) || !(await allowed(env.LOG_LIMIT, 'log'))) {
+    log.warn({ event: 'rate_limited', kind: 'log' });
+    return new Response('too many logs', { status: 429, headers: { ...CORS, 'Retry-After': '60' } });
+  }
   const logId = globalThis.crypto.randomUUID();
   // The whole (re-scrubbed) log, in one line: filter event = console_log, log_id = <id>.
   log.log({ event: 'console_log', log_id: logId, ...report });
@@ -139,7 +153,7 @@ export async function track(env, fp, report, log = console, today = new Date().t
        last_seen = excluded.last_seen,
        last_version = excluded.last_version,
        apps = CASE WHEN instr(',' || apps || ',', ',' || excluded.apps || ',') > 0 THEN apps ELSE apps || ',' || excluded.apps END
-     RETURNING installs, reports, apps, first_version, last_version, issue_number, issue_state`,
+     RETURNING installs, reports, apps, first_seen, first_version, last_version, issue_number, issue_state`,
   )
     .bind(fp, report.first ? 1 : 0, today, report.version, app, report.name, report.message, report.stack ?? null, report.where ?? null)
     .first();
@@ -147,6 +161,9 @@ export async function track(env, fp, report, log = console, today = new Date().t
   const threshold = Number(env.ISSUE_THRESHOLD ?? 2);
   if (!env.GITHUB_TOKEN || !env.GITHUB_REPO || !(threshold > 0)) return { row, issue: null };
   if (row.installs < threshold || row.issue_state) return { row, issue: null };
+  // Seen on enough different days? (1 = no wait.) Forged reports would have to keep coming.
+  const minDays = Number(env.ISSUE_MIN_DAYS ?? 1);
+  if (daysBetween(row.first_seen, today) + 1 < minDays) return { row, issue: null };
 
   // Cap new issues per day, so a flood of (possibly forged) reports can't flood the tracker.
   const { n } = await env.DB.prepare('SELECT count(*) AS n FROM errors WHERE issue_created = ?1').bind(today).first();
@@ -232,6 +249,25 @@ async function ensureLabel(env, issue, label = ISSUE_LABEL) {
   if (names.includes(label)) return;
   const res = await github(env, `/issues/${issue.number}/labels`, { labels: [label] });
   if (!res.ok) throw new Error(`GitHub labelling failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+}
+
+/** Days from one YYYY-MM-DD date to another (0 for the same day). */
+export function daysBetween(from, to) {
+  const d = Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+  return Number.isFinite(d) ? d : 0;
+}
+
+/**
+ * One Rate Limiting binding check. Without the binding (local tests, a fork that didn't add it)
+ * everything is allowed; if the check itself fails, the report is let through rather than lost.
+ */
+export async function allowed(limiter, key) {
+  if (!limiter?.limit) return true;
+  try {
+    return (await limiter.limit({ key })).success !== false;
+  } catch {
+    return true;
+  }
 }
 
 async function readLimited(request, max) {

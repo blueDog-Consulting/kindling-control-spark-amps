@@ -5,11 +5,11 @@
 // Storage can be unavailable (private windows, blocked site data); every
 // access is guarded and the library then works in memory for the session.
 
-import { presetToJson, presetFromJson } from '../spark/messages.js';
+import { presetToJson, presetFromJson, validatePreset } from '../spark/messages.js';
 
-const KEY = 'kindling-control.presets.v1';
+export const KEY = 'kindling-control.presets.v1';
 // Earlier versions of the app (as "Spark Control") stored presets here; migrated on first load.
-const LEGACY_KEYS = ['spark-control.presets.v1'];
+export const LEGACY_KEYS = ['spark-control.presets.v1'];
 
 export class PresetLibrary extends EventTarget {
   constructor(storage = safeStorage()) {
@@ -54,7 +54,9 @@ export class PresetLibrary extends EventTarget {
       this._migrateLegacy();
       const raw = this.storage?.getItem(KEY);
       const arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr.filter((x) => x?.json?.UUID && Array.isArray(x.json.Pedals)) : [];
+      // An entry that no longer passes validatePreset (hand-edited storage, an old bug) is skipped,
+      // so one bad entry can't break the whole Presets tab.
+      return Array.isArray(arr) ? arr.filter((x) => x?.json?.UUID && Array.isArray(x.json.Pedals) && isValid(x.json)) : [];
     } catch {
       return [];
     }
@@ -78,6 +80,15 @@ export class PresetLibrary extends EventTarget {
       // quota exceeded or storage blocked: keep working in memory
     }
     this.dispatchEvent(new Event('change'));
+  }
+}
+
+function isValid(json) {
+  try {
+    validatePreset(presetFromJson(json));
+    return true;
+  } catch {
+    return false;
   }
 }
 

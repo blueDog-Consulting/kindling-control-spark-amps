@@ -186,13 +186,13 @@
         <p>Your saved presets, kept on this device. Each one shows its name, description, amp model and when you saved it.</p>
         <ul>
           <li><strong>Load</strong> plays the preset on the amp, using the temporary slot. Your stored presets aren't touched. To make it one of the amp's presets, press <strong>Save…</strong> and choose a slot.</li>
-          <li><strong>Export</strong> downloads the preset as a <code>.json</code> file, for backups or to share.</li>
+          <li><strong>Export</strong> saves the preset as a <code>.json</code> file, for backups or to share. In the Android and iPhone/iPad apps it opens the share sheet, so you can save it to Files or Drive, or send it.</li>
           <li><strong>Delete</strong> removes it from this device only; presets stored on the amp aren't affected.</li>
-          <li><strong>Import JSON…</strong> adds preset files, including ones from other open Spark tools such as Ignitron. You can pick several at once.</li>
+          <li><strong>Import JSON…</strong> adds preset files, including ones from other open Spark tools such as Ignitron. You can pick several at once. Each file is checked first: one with missing effects, settings that aren't numbers, settings outside the amp's range, or names too long for the amp is refused with a message saying what's wrong, so it never reaches the amp.</li>
           <li><strong>Export current tone</strong> saves whatever the amp is playing right now as a file.</li>
         </ul>
         <p class="note">
-          The library lives in this browser or app. It isn't shared between devices, and private or incognito windows forget it when they close (the tab tells you if it can't store data).
+          The library lives in this browser or app. It isn't shared between devices, and private or incognito windows forget it when they close (the tab tells you if it can't store data). The Android and iPhone/iPad apps keep it in the app's own settings storage, which the phone doesn't clear to free up space.
           Export anything you want to keep safe.
         </p>
       </section>

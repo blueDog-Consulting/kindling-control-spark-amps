@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { track, issueBody, handle, ISSUE_LABEL, trackLog, logIssueBody, LOG_LABEL } from '../telemetry/worker.js';
+import { track, issueBody, handle, ISSUE_LABEL, trackLog, logIssueBody, LOG_LABEL, daysBetween } from '../telemetry/worker.js';
 
 let sqlite = null;
 try {
@@ -203,4 +203,49 @@ test('console-log issue without LOG_LINK says where to find the log', () => {
   assert.match(body, /Observability, filter `log_id = abc`/);
   assert.match(body, /Note from the user \| no/);
   assert.ok(!/Related issue/.test(body));
+});
+
+test('ISSUE_MIN_DAYS: a burst on one day does not open an issue; a report on a later day does', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  const DB = fakeD1();
+  const gh = fakeGitHub();
+  try {
+    const env = { DB, GITHUB_TOKEN: 't', GITHUB_REPO: 'o/r', ISSUE_THRESHOLD: '2', ISSUE_MIN_DAYS: '2' };
+    for (let i = 0; i < 5; i++) await track(env, 'burst', report(), quiet, '2026-11-10');
+    assert.equal(gh.calls.length, 0);
+    const r = await track(env, 'burst', report({ first: false }), quiet, '2026-11-11');
+    assert.equal(r.issue.number, 42);
+  } finally {
+    gh.restore();
+  }
+});
+
+test('daysBetween counts calendar days', () => {
+  assert.equal(daysBetween('2026-11-10', '2026-11-10'), 0);
+  assert.equal(daysBetween('2026-11-10', '2026-11-12'), 2);
+  assert.equal(daysBetween('bad', '2026-11-12'), 0);
+});
+
+test('rate limits answer 429 and record nothing; keys never come from the request', async () => {
+  const keys = [];
+  const limiter = (ok) => ({ limit: async ({ key }) => (keys.push(key), { success: ok }) });
+  const logged = [];
+  const log = { error: (x) => logged.push(x), log: (x) => logged.push(x), warn() {} };
+  const waits = [];
+  const ctx = { waitUntil: (p) => waits.push(p) };
+  const body = JSON.stringify({ v: 1, ...report() });
+  const req = () => new Request('https://e.test/v1/report', { method: 'POST', body, headers: { 'CF-Connecting-IP': '9.9.9.9' } });
+  let res = await handle(req(), { DB: {}, GLOBAL_LIMIT: limiter(true), REPORT_LIMIT: limiter(false) }, ctx, log);
+  assert.equal(res.status, 429);
+  assert.equal(logged.length, 0);
+  assert.equal(waits.length, 0);
+  assert.equal(keys[0], 'report');
+  assert.match(keys[1], /^[0-9a-f]{12}$/); // the fingerprint
+  assert.ok(!keys.includes('9.9.9.9'));
+  const logReq = new Request('https://e.test/v1/log', { method: 'POST', body: JSON.stringify(logReport()) });
+  res = await handle(logReq, { GLOBAL_LIMIT: limiter(true), LOG_LIMIT: limiter(false) }, ctx, log);
+  assert.equal(res.status, 429);
+  assert.equal(logged.length, 0);
+  // a limiter that throws lets the report through
+  res = await handle(req(), { GLOBAL_LIMIT: { limit: async () => Promise.reject(new Error('down')) } }, ctx, log);
+  assert.equal(res.status, 204);
 });

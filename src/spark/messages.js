@@ -93,8 +93,11 @@ export function presetWriter(p, slot = TEMP_SLOT, { current = false } = {}) {
   for (const fx of p.pedals) {
     w.str(fx.name);
     w.bool(!!fx.isOn);
-    w.arrayHeader(fx.params.length);
-    fx.params.forEach((v, i) => {
+    // Array.from fills holes: a parsed preset whose parameter indexes skip one has a sparse array,
+    // and forEach would skip the hole while the header still counted it (a corrupt upload).
+    const params = Array.from(fx.params, (v) => v ?? 0);
+    w.arrayHeader(params.length);
+    params.forEach((v, i) => {
       w.byte(i).arrayHeader(1).float(v);
     });
   }
@@ -277,6 +280,52 @@ export function presetToJson(p) {
   };
 }
 
+const utf8Length = (s) => new TextEncoder().encode(s).length;
+
+/**
+ * Check a preset (e.g. one just read from an imported file) before it can reach the amp, and
+ * return a clean copy. Throws an Error with a message meant for the user when something is wrong.
+ * Limits come from the wire format: at most 15 blocks and 15 parameters each (fixarray), effect
+ * names up to 31 bytes (fixstr inside a prefixed string), other strings up to 255 bytes (str8),
+ * and parameter values from 0 to 1.
+ */
+export function validatePreset(p) {
+  if (!p || typeof p !== 'object') throw new Error('not a preset');
+  const text = (v, what, fallback = '') => {
+    if (v == null) return fallback;
+    if (typeof v !== 'string') throw new Error(`${what} must be text`);
+    if (utf8Length(v) > 255) throw new Error(`${what} is too long (at most 255 bytes)`);
+    return v;
+  };
+  if (!Array.isArray(p.pedals) || p.pedals.length === 0) throw new Error('no effects in file');
+  if (p.pedals.length > 15) throw new Error(`too many effects (${p.pedals.length}, at most 15)`);
+  const pedals = p.pedals.map((fx, i) => {
+    const n = i + 1;
+    if (typeof fx?.name !== 'string' || !fx.name.trim()) throw new Error(`effect ${n} has no name`);
+    if (utf8Length(fx.name) > 31) throw new Error(`effect ${n} has a name longer than 31 bytes`);
+    if (!Array.isArray(fx.params)) throw new Error(`effect ${n} has no parameters`);
+    if (fx.params.length > 15) throw new Error(`effect ${n} has too many parameters (at most 15)`);
+    // holes become 0; numeric strings ("0.5") are accepted, as presetFromJson used to Number() them
+    const params = Array.from(fx.params, (v) => (v == null ? 0 : typeof v === 'string' && v.trim() !== '' ? Number(v) : v));
+    for (const v of params) {
+      if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`effect ${n} has a parameter that isn't a number`);
+      if (v < 0 || v > 1) throw new Error(`effect ${n} has a parameter outside 0 to 1`);
+    }
+    return { name: fx.name, isOn: fx.isOn === true, params };
+  });
+  const bpm = typeof p.bpm === 'number' && Number.isFinite(p.bpm) && p.bpm > 0 && p.bpm < 1000 ? p.bpm : 120;
+  return {
+    ...p,
+    uuid: text(p.uuid, 'the preset id', undefined),
+    name: text(p.name, 'the name', 'Untitled'),
+    version: text(p.version, 'the version', '0.7'),
+    description: text(p.description, 'the description'),
+    icon: text(p.icon, 'the icon', 'icon.png'),
+    bpm,
+    pedals,
+  };
+}
+
 export function presetFromJson(j) {
   return {
     slot: j.PresetNumber ?? TEMP_SLOT,
@@ -286,6 +335,11 @@ export function presetFromJson(j) {
     description: j.Description ?? '',
     icon: j.Icon ?? 'icon.png',
     bpm: j.BPM ?? 120,
-    pedals: (j.Pedals ?? []).map((fx) => ({ name: fx.Name, isOn: !!fx.IsOn, params: fx.Parameters.map(Number) })),
+    // Parameters are kept as they are (not Number()ed), so validatePreset can tell "abc" from a value.
+    pedals: (Array.isArray(j.Pedals) ? j.Pedals : []).map((fx) => ({
+      name: fx?.Name,
+      isOn: !!fx?.IsOn,
+      params: Array.isArray(fx?.Parameters) ? [...fx.Parameters] : fx?.Parameters,
+    })),
   };
 }

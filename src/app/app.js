@@ -9,6 +9,7 @@ import {
   decodeBtsnoop,
   presetToJson,
   presetFromJson,
+  validatePreset,
   toHex,
   fromHex,
   TEMP_SLOT,
@@ -17,7 +18,8 @@ import {
   defaultParams,
   randomUuid,
 } from '../spark/index.js';
-import { PresetLibrary } from './library.js';
+import { PresetLibrary, KEY as LIBRARY_KEY, LEGACY_KEYS } from './library.js';
+import { isNativeApp, shareTextFile, preferencesStorage } from './native.js';
 import { createRig } from './rig.js';
 import { createReporter, detectApp, scrubLog } from './telemetry.js';
 import { VERSION } from '../version.js';
@@ -62,7 +64,7 @@ const state = {
   bank: 0, // which bank of four the preset buttons show
   lastIndex: 0, // position (0-3) within the bank of the last hardware preset
   unsaved: false, // live tone came from New and hasn't been saved yet
-  library: new PresetLibrary(),
+  library: await openLibrary(),
   presetSlots: 4, // 8 on Spark 2
   mock: null,
 };
@@ -305,10 +307,40 @@ function highlightSlot({ followSlot = true } = {}) {
   }
 }
 
-function download(name, data) {
+/**
+ * "My presets" storage: localStorage in the browser and the desktop app; Capacitor Preferences
+ * in the native apps, where the OS may clear WebView storage (see native.js).
+ */
+async function openLibrary() {
+  if (isNativeApp()) {
+    try {
+      const storage = await preferencesStorage([LIBRARY_KEY, ...LEGACY_KEYS]);
+      if (storage) return new PresetLibrary(storage);
+    } catch (err) {
+      console.error('Preferences unavailable, using localStorage for My presets', err);
+    }
+  }
+  return new PresetLibrary();
+}
+
+/** Save a preset as a .json file: a download in the browser and desktop app, the share sheet in the native apps. */
+async function download(name, data) {
+  const filename = `${(name || 'preset').replace(/[^\w.-]+/g, '_')}.json`;
+  const text = JSON.stringify(data, null, 2);
+  if (isNativeApp()) {
+    // The Android and iOS web views ignore <a download> with a blob: URL.
+    try {
+      await shareTextFile(filename, text);
+    } catch (err) {
+      // not reported: the message can carry the file path, which holds the preset's name
+      logLine('err', `export failed: ${err.message}`);
+      toast(`Couldn't export the preset: ${err.message}`, 'warn');
+    }
+    return;
+  }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-  a.download = `${(name || 'preset').replace(/[^\w.-]+/g, '_')}.json`;
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -485,8 +517,8 @@ $('#import').addEventListener('change', async (e) => {
   let ok = 0;
   for (const file of files) {
     try {
-      const preset = presetFromJson(JSON.parse(await file.text()));
-      if (!Array.isArray(preset.pedals) || !preset.pedals.length) throw new Error('no effects in file');
+      // checked before it can reach the amp: types, lengths the wire format allows, values 0 to 1
+      const preset = validatePreset(presetFromJson(JSON.parse(await file.text())));
       state.library.save({ ...preset, uuid: preset.uuid || randomUuid() });
       ok++;
     } catch (err) {
