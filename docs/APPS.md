@@ -43,7 +43,11 @@ npm run desktop:dist     # build an installer for the current OS into dist/
 
 * **macOS:** the app declares `NSBluetoothAlwaysUsageDescription`, and macOS asks for Bluetooth permission on the first connect. To give the app to anyone else you'll need to sign and notarize it with an Apple Developer ID (see electron-builder's `mac.identity` and `notarize` options). Unsigned builds only run on your own Mac after right-click → Open.
 * **Windows:** works with the built-in Bluetooth stack on Windows 10 and 11. Unsigned installers trigger a SmartScreen warning.
-* **Linux:** needs BlueZ. The app turns on Chromium's experimental Web Bluetooth flag automatically.
+* **Linux:** needs BlueZ. Chromium keeps Web Bluetooth behind a flag on Linux, so the app turns on just that feature (`--enable-features=WebBluetooth`) rather than every experimental web platform feature. Checked with Chromium 158 in a headless test (the API appears and reaches the Bluetooth adapter check); **unverified** with a real amp on Linux.
+
+Only one copy of the desktop app runs at a time (`app.requestSingleInstanceLock()`): two windows would fight over the same amp, so starting it again brings the open window to the front.
+
+The app pages (`src/index.html`, `src/console.html`) carry a strict Content-Security-Policy meta tag: scripts and styles only from the app itself, no inline script or style, and network requests only to the app and the error-report endpoint. `test/csp.test.js` checks it. If you add a `fetch()` to another host, add it to `connect-src` too. A meta policy only covers what comes after it, so it sits before the app's script and stylesheet. Capacitor's Android bridge is injected as an inline script straight after `<head>`, ahead of the policy, so it still runs; the iOS bridge is a native user script, which CSP doesn't apply to. **Unverified** on a phone so far: check Connect in the debug APK.
 
 The zero-effort alternative on desktop is the web version in Chrome or Edge, using *Install app* from the address bar. It gets its own window and Dock/Start-menu icon, and needs no Electron.
 

@@ -108,14 +108,15 @@ export class SparkClient extends EventTarget {
   }
   /**
    * slot: 0..3 (0..7 on the Spark 2), 0x7f, or 'current'.
-   * A reply whose chunks failed their checksum, or arrived incomplete, is read once more
+   * A reply whose chunks failed their checksum, arrived incomplete, or whose preset-level checksum
+   * (the byte after the pedals) doesn't match is read once more
    * (issue #30: "checksum mismatch on 03 01"). If the second read times out, the first one is
    * returned; if it is damaged too, it is returned and logged.
    */
   async getPreset(slot = 'current') {
     const opts = { timeoutMs: 5000 };
     const first = await this.request(M.requestPreset(slot), opts);
-    if (first.checksumOk !== false) return first.preset;
+    if (!damaged(first)) return first.preset;
     this._emit('log', { text: `preset ${slot} arrived damaged (checksum mismatch), reading it again` });
     let second;
     try {
@@ -124,7 +125,7 @@ export class SparkClient extends EventTarget {
       if (!isTimeout(err)) throw err;
       return first.preset;
     }
-    if (second.checksumOk === false) this._emit('log', { text: `preset ${slot} arrived damaged again; showing it as read` });
+    if (damaged(second)) this._emit('log', { text: `preset ${slot} arrived damaged again; showing it as read` });
     return second.preset;
   }
 
@@ -188,7 +189,12 @@ export class SparkClient extends EventTarget {
    * was there, and switch the amp to it.
    */
   async storePreset(preset, slot) {
-    if (!Number.isInteger(slot) || slot < 0 || slot >= TEMP_SLOT) throw new RangeError(`bad hardware slot ${slot}`);
+    // After the handshake the amp's own slot count is known (4, or 8 on the Spark 2); before it, only
+    // the temporary slot is ruled out.
+    const slots = this.info?.model?.presetSlots ?? TEMP_SLOT;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= Math.min(slots, TEMP_SLOT)) {
+      throw new RangeError(`bad hardware slot ${slot}`);
+    }
     await this.command(M.sendPreset(preset, slot), { timeoutMs: 5000 });
     await this.selectPreset(slot);
   }
@@ -350,3 +356,7 @@ function isTimeout(err) {
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+// A preset reply is damaged when a chunk failed its XOR (or one was missing), or the preset's own
+// checksum byte doesn't match its contents.
+const damaged = (reply) => reply.checksumOk === false || reply.preset?.checksumOk === false;

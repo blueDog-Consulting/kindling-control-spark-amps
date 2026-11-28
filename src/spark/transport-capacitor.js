@@ -56,15 +56,25 @@ export class CapacitorBleTransport {
     const id = device.deviceId;
     this.deviceId = id;
 
-    await this._listen(`disconnected|${id}`, () => {
+    try {
+      await this._listen(`disconnected|${id}`, () => {
+        this._cleanup();
+        this.onDisconnect();
+      });
+      await ble.connect({ deviceId: id, timeout: 15000 });
+      await this._listen(`notification|${id}|${SERVICE}|${NOTIFY}`, (ev) => {
+        if (ev?.value) this.onData(fromHex(ev.value));
+      });
+      await ble.startNotifications({ deviceId: id, service: SERVICE, characteristic: NOTIFY });
+    } catch (err) {
+      // A failed or timed-out connect must not leave the transport looking connected: drop the
+      // listeners and the device id, so write() fails with "not connected" again. The link itself is
+      // closed by the app's disconnect() (or was never opened).
+      const deviceId = this.deviceId;
       this._cleanup();
-      this.onDisconnect();
-    });
-    await ble.connect({ deviceId: id, timeout: 15000 });
-    await this._listen(`notification|${id}|${SERVICE}|${NOTIFY}`, (ev) => {
-      if (ev?.value) this.onData(fromHex(ev.value));
-    });
-    await ble.startNotifications({ deviceId: id, service: SERVICE, characteristic: NOTIFY });
+      await ble.disconnect({ deviceId }).catch(() => {});
+      throw err;
+    }
 
     try {
       const { value: mtu } = await ble.getMtu({ deviceId: id });

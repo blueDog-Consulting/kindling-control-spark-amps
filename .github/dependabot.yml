@@ -1,0 +1,16 @@
+# Keeps the GitHub Actions in .github/workflows/ up to date. Once they are pinned to SHAs
+# (npm run pin:actions), Dependabot bumps the SHA and the "# vX" comment together.
+# npm packages are not covered: they are pinned by hand to releases at least 14 days old (AGENTS.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14 # same rule as npm: only releases at least two weeks old
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci

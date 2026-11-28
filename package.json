@@ -16,6 +16,7 @@
     "android": "cap sync android && cap open android",
     "ios": "cap sync ios && cap open ios",
     "check:docs": "node tools/check-docs.js",
+    "pin:actions": "node tools/pin-actions.js",
     "release": "node tools/release.js",
     "release:plan": "node tools/release-plan.js",
     "release:notes": "node tools/release-notes.js",

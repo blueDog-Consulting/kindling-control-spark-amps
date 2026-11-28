@@ -18,6 +18,12 @@ export class WebBluetoothTransport {
     this.onLog = () => {};
     this.device = null;
     this.bluetooth = globalThis.navigator?.bluetooth;
+    // One handler per transport, removed again when the link ends: Chrome hands out the same
+    // BluetoothDevice object on every Connect, so listeners would otherwise pile up on it.
+    this._onGattDisconnected = () => {
+      this._detach();
+      this.onDisconnect();
+    };
   }
 
   static isSupported() {
@@ -32,14 +38,24 @@ export class WebBluetoothTransport {
       filters: [{ services: [BLE_SERVICE] }, { namePrefix: 'Spark' }],
       optionalServices: [BLE_SERVICE],
     });
-    this.device.addEventListener('gattserverdisconnected', () => this.onDisconnect());
     this.onLog(`selected "${this.device.name}"`);
+    try {
+      return await this._setUp();
+    } catch (err) {
+      // A half-set-up link must not look connected: write() then fails with "not connected".
+      this._detach();
+      throw err;
+    }
+  }
 
+  async _setUp() {
     // Windows sometimes drops the link right after connecting ("GATT Server is disconnected" while looking up
     // the service, issue #41), and BlueZ on Linux fails the connect itself with "Connection attempt failed"
     // when the link can't be set up in time (issue #44). Both are NetworkErrors: reconnect and look the
     // service up again, up to twice, waiting a little longer the second time, before giving up.
     const service = await step('find Spark service 0xFFC0', async () => {
+      // (Re)attach before each attempt: a drop during a retried attempt removes it (_detach).
+      this.device.addEventListener('gattserverdisconnected', this._onGattDisconnected);
       const server = await step('connect to GATT server', () => this.device.gatt.connect());
       return server.getPrimaryService(BLE_SERVICE);
     }, { retries: 2, delayMs: [400, 1200], when: (err) => err?.name === 'NetworkError', log: this.onLog });
@@ -65,6 +81,13 @@ export class WebBluetoothTransport {
 
   async disconnect() {
     if (this.device?.gatt?.connected) this.device.gatt.disconnect();
+  }
+
+  /** Forget the characteristics and stop listening to the device (after a drop or a failed connect). */
+  _detach() {
+    this.tx = null;
+    this.rx = null;
+    this.device?.removeEventListener?.('gattserverdisconnected', this._onGattDisconnected);
   }
 
   configure(model) {

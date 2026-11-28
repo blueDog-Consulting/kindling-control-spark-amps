@@ -121,6 +121,7 @@ npm test                                        # node:test, no install needed
 node tools/btsnoop-decode.js btsnoop_hci.log    # decode a capture
 npm install && npm run desktop:mock             # desktop app against the simulated amp
 npm run check:docs                              # docs rule (also runs in CI)
+npm run pin:actions -- --check                  # list GitHub Actions not pinned to a SHA (without --check: pin them)
 ```
 
 The tests include a real Spark 40 preset dump. The decoder has to reproduce its checksums, and re-encoding has to give back the original bytes exactly.

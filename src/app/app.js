@@ -21,6 +21,7 @@ import {
 import { PresetLibrary, KEY as LIBRARY_KEY, LEGACY_KEYS } from './library.js';
 import { isNativeApp, shareTextFile, preferencesStorage } from './native.js';
 import { createRig } from './rig.js';
+import { ConnectionController, createRefresher, findPedal } from './connection.js';
 import { createReporter, detectApp, scrubLog } from './telemetry.js';
 import { VERSION } from '../version.js';
 
@@ -56,9 +57,8 @@ function reportError(where, err) {
 }
 
 const state = {
-  client: null,
-  connected: false,
-  connecting: false, // a Connect attempt (picker, GATT, handshake) is running
+  // client, connected and connecting (a Connect attempt is running) come from the
+  // ConnectionController below.
   preset: null, // current live state
   slot: null,
   bank: 0, // which bank of four the preset buttons show
@@ -92,63 +92,40 @@ function makeTransport() {
 if (!useMock && !CapacitorBleTransport.isAvailable() && !WebBluetoothTransport.isSupported()) $('#unsupported').hidden = false;
 if (window.kindlingDesktop) setupDesktopDevicePicker(window.kindlingDesktop);
 
-$('#connect').addEventListener('click', async () => {
-  if (state.connected) {
-    await state.client.disconnect();
-    return;
-  }
-  // One attempt at a time: a second click used to replace state.client while the first
-  // attempt was still connecting, and the first then read the preset through the new,
-  // unconnected transport (issue #47).
-  if (state.connecting) return;
-  state.connecting = true;
-  $('#connect').disabled = true;
-  setStatus('busy', 'Connecting…');
-  const client = new SparkClient(makeTransport());
-  state.client = client;
-  wireClient(client);
-  try {
-    await client.connect();
-    setStatus('busy', 'Handshake…');
-    const info = await client.handshake();
-    state.connected = true;
-    state.connecting = false;
-    $('#connect').disabled = false;
+// Connect, handshake and the status line live in connection.js (DOM-free, unit-tested).
+const conn = new ConnectionController({
+  createTransport: makeTransport,
+  onClient: wireClient,
+  onStatus: setStatus,
+  onConnecting: (busy) => ($('#connect').disabled = busy),
+  onConnected: async (info) => {
     showInfo(info);
-    setStatus('connected', info.name);
     setConnectedUi(true);
     state.presetSlots = info.model?.presetSlots ?? 4;
     $('.banks').hidden = state.presetSlots <= PRESETS_PER_BANK;
     state.slot = info.presetNumber;
     highlightSlot();
     await refreshPreset();
-  } catch (err) {
+  },
+  onDisconnected: () => setConnectedUi(false),
+  onConnectError: (err) => {
     console.error(err);
     reportError('connect', err);
-    if (err.name === 'NotFoundError') setStatus('idle', 'Not connected');
-    else setStatus('error', "Couldn't connect");
     logLine('err', `connect failed: ${err.message}`);
     if (err.name !== 'NotFoundError') {
       toast(`Couldn't connect: ${err.message}`, 'warn', { label: 'Troubleshooting', run: () => openHelp('troubleshooting') });
     }
-    try {
-      await client.disconnect();
-    } catch {}
-  } finally {
-    if (state.client === client) {
-      state.connecting = false;
-      $('#connect').disabled = false;
-    }
-  }
+  },
+});
+Object.defineProperties(state, {
+  client: { get: () => conn.client },
+  connected: { get: () => conn.connected },
+  connecting: { get: () => conn.connecting },
 });
 
+$('#connect').addEventListener('click', () => (conn.connected ? conn.disconnect() : conn.connect()));
+
 function wireClient(c) {
-  c.addEventListener('disconnected', () => {
-    if (state.client !== c) return; // an earlier connection; a newer one is in charge
-    state.connected = false;
-    setStatus('idle', 'Disconnected');
-    setConnectedUi(false);
-  });
   c.addEventListener('message', (e) => logMessage('rx', e.detail));
   c.addEventListener('sent', (e) => logMessage('tx', { ...decode(e.detail), seq: e.detail.seq, raw: e.detail.blocks }));
   c.addEventListener('sentRaw', (e) => logLine('tx', `raw ${toHex(e.detail.bytes)}`));
@@ -164,7 +141,7 @@ function wireClient(c) {
   c.addEventListener('param', (e) => {
     const { effect, index, value, solicited } = e.detail;
     if (solicited || !state.preset) return;
-    const i = state.preset.pedals.findIndex((f) => f.name === effect);
+    const i = findPedal(state.preset, effect);
     if (i < 0) return;
     state.preset.pedals[i].params[index] = value;
     rig.updateParam(i, index, value);
@@ -172,7 +149,7 @@ function wireClient(c) {
   });
   c.addEventListener('effectOnOff', (e) => {
     const { effect, on } = e.detail;
-    const i = state.preset?.pedals.findIndex((f) => f.name === effect) ?? -1;
+    const i = findPedal(state.preset, effect);
     if (i < 0) return;
     state.preset.pedals[i].isOn = on;
     rig.setOnOff(i, on);
@@ -226,33 +203,19 @@ function showBattery(s) {
 // presets
 // ---------------------------------------------------------------------------
 
-// Amp events (preset button, effect change) can ask for a refresh while one is still
-// running. Instead of queueing one read per event, a refresh requested meanwhile makes the
-// running one read once more when it finishes; every caller awaits that same, latest read.
-let refreshing = null;
-let refreshAgain = false;
-
-function refreshPreset() {
-  if (!state.client || !state.connected) return Promise.resolve();
-  if (refreshing) {
-    refreshAgain = true;
-    return refreshing;
-  }
-  refreshing = (async () => {
-    do {
-      refreshAgain = false;
-      if (!state.client || !state.connected) break; // the amp went away (or a new connect started)
-      try {
-        state.preset = await state.client.getPreset('current');
-        renderPreset();
-      } catch (err) {
-        logLine('err', `could not read current preset: ${err.message}`);
-        reportError('read-preset', err);
-      }
-    } while (refreshAgain);
-  })().finally(() => (refreshing = null));
-  return refreshing;
-}
+// Reads requested while one runs are merged into one more read (createRefresher, connection.js).
+const refreshPreset = createRefresher({
+  canRead: () => !!state.client && state.connected, // the amp went away (or a new connect started)
+  read: async () => {
+    try {
+      state.preset = await state.client.getPreset('current');
+      renderPreset();
+    } catch (err) {
+      logLine('err', `could not read current preset: ${err.message}`);
+      reportError('read-preset', err);
+    }
+  },
+});
 
 $('#refresh').addEventListener('click', refreshPreset);
 

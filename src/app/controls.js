@@ -90,16 +90,21 @@ export function createKnob({ label, value = 0, variant = 'pedal', onInput }) {
     out.textContent = text;
     input.setAttribute('aria-valuetext', `${text} of 10`);
   };
+  // The knob's own value. Pointer drags move in 0.005 steps, finer than the input's 0.01 step,
+  // so input.value (snapped to the step) can't tell whether a drag actually moved the knob:
+  // comparing against it resent the same 01 04 on every pointermove.
+  let current = 0;
   const set = (v) => {
-    const c = Math.min(1, Math.max(0, Number(v) || 0));
-    input.value = String(c);
-    render(c);
+    current = Math.min(1, Math.max(0, Number(v) || 0));
+    input.value = String(current);
+    render(current);
   };
   set(value);
 
   input.addEventListener('input', () => {
-    render(Number(input.value));
-    onInput(Number(input.value));
+    current = Number(input.value);
+    render(current);
+    onInput(current);
   });
 
   // Pointer: drag up/right to turn clockwise. Fine control with Shift.
@@ -112,7 +117,7 @@ export function createKnob({ label, value = 0, variant = 'pedal', onInput }) {
     const touch = e.pointerType === 'touch';
     if (!touch) e.preventDefault();
     dial.setPointerCapture(e.pointerId);
-    start = { x: e.clientX, y: e.clientY, v: Number(input.value), touch, active: !touch };
+    start = { x: e.clientX, y: e.clientY, v: current, touch, active: !touch };
     if (!touch) {
       input.focus({ preventScroll: true });
       dial.classList.add('turning');
@@ -134,7 +139,7 @@ export function createKnob({ label, value = 0, variant = 'pedal', onInput }) {
       ? (e.clientX - start.x) / 160
       : (start.y - e.clientY + dx) / (e.shiftKey ? 600 : 160);
     const v = Math.round(Math.min(1, Math.max(0, start.v + delta)) * 200) / 200;
-    if (v !== Number(input.value)) {
+    if (v !== current) {
       set(v);
       onInput(v);
     }
