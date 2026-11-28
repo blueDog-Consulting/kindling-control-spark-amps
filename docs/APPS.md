@@ -10,6 +10,13 @@ Every platform runs the same UI and protocol code from `src/`. Only the Bluetoot
 | iPad / iPhone | Capacitor (`ios/`) | native CoreBluetooth, same plugin |
 
 The app picks the transport at runtime: native plugin if present, otherwise Web Bluetooth.
+The native apps also use three official Capacitor plugins, reached through `window.Capacitor.Plugins` like the Bluetooth one (`src/app/native.js`):
+
+- `@capacitor/filesystem` + `@capacitor/share`: **Export**. The Android and iOS web views ignore `<a download>` with a `blob:` URL (Capacitor has no download handler), so the file is written to the cache folder (already in `file_paths.xml`) and opened in the share sheet.
+- `@capacitor/preferences`: **My presets**. The OS can clear a web view's `localStorage`, so the library is kept in Preferences (SharedPreferences / UserDefaults) behind a synchronous cache; on the first launch it copies an existing `localStorage` library over. The browser and desktop app keep using `localStorage`.
+
+After adding or updating a plugin, run `npx cap sync` and commit the regenerated `android/capacitor.settings.gradle`, `android/app/capacitor.build.gradle` and `ios/App/CapApp-SPM/Package.swift`.
+
 Every transport rejects `write()` with `Error('not connected')` until `connect()` has finished, and the app runs one Connect attempt at a time (the button is disabled while it runs).
 
 iPad is the reason the native apps exist. Every browser on iOS/iPadOS uses WebKit, which has no Web Bluetooth, so a web page can't reach the amp there.
