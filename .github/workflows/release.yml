@@ -56,7 +56,7 @@ jobs:
       notes_source: ${{ steps.notes.outputs.source }}
       android_notes: ${{ steps.notes.outputs.android_notes }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # full history + tags, to diff against the previous release
       - name: Check out the tag, or prepare to create it
@@ -80,7 +80,7 @@ jobs:
           node --input-type=module -e "import { versionFromTag } from './tools/release-plan.js'; versionFromTag(process.argv[1]);" "$TAG"
           echo "create=true" >> "$GITHUB_OUTPUT"
           echo "Will create $TAG on main ($(git rev-parse --short HEAD)) once the tests pass."
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
       - name: Test
@@ -152,20 +152,20 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - uses: android-actions/setup-android@v4 # release-android.sh installs the SDK platform it needs (CI only)
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4 release-android.sh installs the SDK platform it needs (CI only)
       - name: Decode signing keystore
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         run: |
@@ -182,7 +182,7 @@ jobs:
             flags+=(--debug)
           fi
           bash tools/release-android.sh "$TAG" "${flags[@]}"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android
           path: out/*
@@ -209,10 +209,10 @@ jobs:
       # unsigned builds until signing certificates are configured (docs/RELEASING.md)
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
           cache: npm
@@ -223,7 +223,7 @@ jobs:
         run: node tools/stamp-version.js "$VERSION"
       - name: Build installers
         run: npx electron-builder ${{ matrix.target }} --publish never
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-${{ runner.os }}
           path: |
@@ -243,17 +243,17 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Build for the iOS Simulator (unsigned)
         run: bash tools/release-ios.sh "$TAG" --skip-install
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ios-simulator-app # kept on the run, not attached to the release
           path: out/*-ios-simulator.zip
@@ -282,13 +282,13 @@ jobs:
       NOTES_SOURCE: ${{ needs.plan.outputs.notes_source }}
       ANDROID_NOTES: ${{ needs.plan.outputs.android_notes }}
     steps:
-      - uses: actions/checkout@v7 # for release-notes/<version>/
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 for release-notes/<version>/
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         continue-on-error: true # nothing to download when no app changed
         with:
           path: release-files # not "assets": the checkout already has an assets/ folder (logo sources)
