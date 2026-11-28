@@ -186,3 +186,44 @@ test('a checksum error names the chunk and both checksums (#16, #30)', () => {
   assert.equal(errors[0].message, 'checksum mismatch on 02 11');
   assert.match(errors[0].context, /^chunk f0 01 03 [0-9a-f]{2} 02 11 … \(\d+ data bytes, xor [0-9a-f]{2}, expected [0-9a-f]{2}\)$/);
 });
+
+// Issue #8: preset names are UTF-8 on the wire ("Can’t Stop" showed as "Canâ\x80\x99t Stop").
+test('strings are read and written as UTF-8', () => {
+  const name = 'Can’t Stop';
+  const bytes = new MsgWriter().str(name).toBytes();
+  assert.equal(toHex(bytes), toHex(fromHex('ac 43 61 6e e2 80 99 74 20 53 74 6f 70')));
+  assert.equal(new MsgReader(bytes).str(), name);
+  // as the official app would send it
+  assert.equal(new MsgReader(fromHex('ac 43 61 6e e2 80 99 74 20 53 74 6f 70')).str(), name);
+  // plain ASCII apostrophes, accents and emoji
+  for (const s of ["Can't Stop", 'Café crème', 'Fuzz \u{1F525}']) {
+    assert.equal(new MsgReader(new MsgWriter().str(s).toBytes()).str(), s);
+  }
+});
+
+test('the length byte counts UTF-8 bytes, switching to str8 past 31 bytes', () => {
+  const s = 'é'.repeat(20); // 20 chars, 40 bytes
+  const bytes = new MsgWriter().str(s).toBytes();
+  assert.deepEqual([...bytes.slice(0, 2)], [0xd9, 40]);
+  assert.equal(new MsgReader(bytes).str(), s);
+  const p = new MsgWriter().prefixedStr('é').toBytes();
+  assert.deepEqual([...p], [2, 0xa2, 0xc3, 0xa9]);
+});
+
+test('bytes that are not valid UTF-8 still decode, one character per byte', () => {
+  assert.equal(new MsgReader(fromHex('a3 43 61 e9')).str(), 'Caé');
+});
+
+test('strings longer than str8 allows are refused instead of written with a wrong length', () => {
+  assert.throws(() => new MsgWriter().str('x'.repeat(256)), RangeError);
+});
+
+test('a preset with a UTF-8 name round-trips through upload and parse', () => {
+  const p = structuredClone(demoPresets()[0]);
+  p.name = 'Can’t Stop';
+  p.description = 'Crème brûlée';
+  const data = Uint8Array.from(M.presetWriter(p, 0x7f).bytes);
+  const back = M.parsePreset(data);
+  assert.equal(back.name, p.name);
+  assert.equal(back.description, p.description);
+});

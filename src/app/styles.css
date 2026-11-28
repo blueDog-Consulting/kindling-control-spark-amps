@@ -470,7 +470,8 @@ main { padding: 1rem max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(sa
 }
 .knob {
   position: relative; inline-size: 3.4rem; aspect-ratio: 1;
-  cursor: ns-resize; touch-action: none; -webkit-user-select: none; user-select: none;
+  /* pan-y: vertical swipes scroll the page; sideways drags turn the knob (controls.js) */
+  cursor: ns-resize; touch-action: pan-y; -webkit-user-select: none; user-select: none;
   border-radius: 50%;
 }
 .knob svg { inline-size: 100%; block-size: 100%; overflow: visible; display: block; }

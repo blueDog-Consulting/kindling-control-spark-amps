@@ -7,6 +7,7 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SWEEP = 270; // degrees, from 7:30 to 4:30 like a real pot
 const START = -135;
+const TOUCH_SLOP = 8; // px of sideways movement before a touch drag turns a knob
 
 let uid = 0;
 
@@ -102,28 +103,48 @@ export function createKnob({ label, value = 0, variant = 'pedal', onInput }) {
   });
 
   // Pointer: drag up/right to turn clockwise. Fine control with Shift.
+  // Touch: only a sideways drag turns the knob. The knob has touch-action: pan-y,
+  // so a vertical swipe that starts on a knob scrolls the page (the browser then
+  // cancels the pointer) instead of turning it (issue #8).
   let start = null;
   dial.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    e.preventDefault();
+    const touch = e.pointerType === 'touch';
+    if (!touch) e.preventDefault();
     dial.setPointerCapture(e.pointerId);
-    start = { x: e.clientX, y: e.clientY, v: Number(input.value) };
-    input.focus({ preventScroll: true });
-    dial.classList.add('turning');
+    start = { x: e.clientX, y: e.clientY, v: Number(input.value), touch, active: !touch };
+    if (!touch) {
+      input.focus({ preventScroll: true });
+      dial.classList.add('turning');
+    }
   });
   dial.addEventListener('pointermove', (e) => {
     if (!start || !dial.hasPointerCapture(e.pointerId)) return;
-    const delta = (start.y - e.clientY + (e.clientX - start.x)) / (e.shiftKey ? 600 : 160);
+    const dx = e.clientX - start.x;
+    if (start.touch && !start.active) {
+      // wait for a clear sideways drag, so a tap or a slightly crooked scroll doesn't move it
+      if (Math.abs(dx) < TOUCH_SLOP) return;
+      start.active = true;
+      start.x = e.clientX;
+      input.focus({ preventScroll: true });
+      dial.classList.add('turning');
+      return;
+    }
+    const delta = start.touch
+      ? (e.clientX - start.x) / 160
+      : (start.y - e.clientY + dx) / (e.shiftKey ? 600 : 160);
     const v = Math.round(Math.min(1, Math.max(0, start.v + delta)) * 200) / 200;
     if (v !== Number(input.value)) {
       set(v);
       onInput(v);
     }
   });
-  dial.addEventListener('lostpointercapture', () => {
+  const stop = () => {
     start = null;
     dial.classList.remove('turning');
-  });
+  };
+  dial.addEventListener('lostpointercapture', stop);
+  dial.addEventListener('pointercancel', stop);
   // double-click / double-tap returns to the middle, like many plug-ins
   dial.addEventListener('dblclick', () => {
     set(0.5);
