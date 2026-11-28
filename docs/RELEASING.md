@@ -99,6 +99,10 @@ The maintainer builds and uploads App Store builds on their own Mac; CI never si
 
 `CFBundleVersion` is the tag's `versionFromTag()` code, so it only goes up, and App Store Connect refuses a build number it has already seen: a re-upload of the same version needs a new tag (for example `v0.3.0-rc.2` → `v0.3.0`). Key-custody notes belong in the private repo.
 
+## Pinned actions
+
+The release job holds the signing secrets and `contents: write`, and the auto-fix job a PR token, so the workflows should run actions pinned to a commit SHA rather than a tag that can be moved. `npm run pin:actions` (`tools/pin-actions.js`) resolves each `uses: owner/repo@tag` with `git ls-remote` and rewrites it as `owner/repo@<sha> # tag`; `npm run pin:actions -- --check` lists any that aren't pinned. Run it from a checkout with access to github.com and commit the result. `.github/dependabot.yml` then opens a weekly grouped PR for action updates (only releases at least 14 days old, the same rule as npm packages), bumping the SHA and the tag comment together. Dependabot doesn't touch npm packages.
+
 ## Secrets (repo Settings → Secrets and variables → Actions)
 
 Everything works without secrets: Android ships a debug-signed APK, and desktop builds are unsigned. Add these to enable the rest:

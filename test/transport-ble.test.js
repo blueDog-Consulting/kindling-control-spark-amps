@@ -158,3 +158,60 @@ test('a non-network error from GATT connect is not retried', async () => {
   await assert.rejects(t.connect(), (err) => err.name === 'NotAllowedError');
   assert.equal(calls, 1);
 });
+
+test('after the link drops, write() fails with "not connected" (issue #47 contract)', async () => {
+  const { t, client } = await run();
+  let dropped = false;
+  client.addEventListener('disconnected', () => (dropped = true));
+  t.device.gatt.connected = false;
+  t.device.dispatchEvent(new Event('gattserverdisconnected'));
+  assert.ok(dropped);
+  await assert.rejects(t.write(new Uint8Array([1])), /not connected/);
+});
+
+test('reconnecting to the same BluetoothDevice does not pile up disconnect listeners', async () => {
+  const amp = new MockSparkTransport({ latencyMs: 1, name: 'Spark 2' });
+  const { bluetooth } = fakeBluetooth(amp);
+  const device = await bluetooth.requestDevice();
+  let listeners = 0;
+  const add = device.addEventListener.bind(device);
+  const remove = device.removeEventListener.bind(device);
+  const seen = new Set();
+  device.addEventListener = (type, fn) => {
+    if (type === 'gattserverdisconnected' && !seen.has(fn)) (seen.add(fn), listeners++);
+    add(type, fn);
+  };
+  device.removeEventListener = (type, fn) => {
+    if (type === 'gattserverdisconnected' && seen.delete(fn)) listeners--;
+    remove(type, fn);
+  };
+  for (let i = 0; i < 3; i++) {
+    const t = new WebBluetoothTransport(); // the app makes a new transport for every Connect
+    t.bluetooth = bluetooth;
+    await t.connect();
+    device.dispatchEvent(new Event('gattserverdisconnected'));
+  }
+  assert.equal(listeners, 0);
+});
+
+test('a connect that fails part-way leaves write() failing with "not connected"', async () => {
+  const amp = new MockSparkTransport({ latencyMs: 1 });
+  const { bluetooth } = fakeBluetooth(amp);
+  const device = await bluetooth.requestDevice();
+  const realConnect = device.gatt.connect;
+  device.gatt.connect = async () => {
+    const server = await realConnect();
+    return { getPrimaryService: async () => {
+      const svc = await server.getPrimaryService();
+      return { getCharacteristic: async (u) => {
+        const c = await svc.getCharacteristic(u);
+        if (u === 0xffc2) c.startNotifications = async () => { throw new Error('boom'); };
+        return c;
+      } };
+    } };
+  };
+  const t = new WebBluetoothTransport();
+  t.bluetooth = bluetooth;
+  await assert.rejects(t.connect(), /start notifications/);
+  await assert.rejects(t.write(new Uint8Array([1])), /not connected/);
+});

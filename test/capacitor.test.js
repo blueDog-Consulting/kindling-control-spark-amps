@@ -94,3 +94,30 @@ test('closing the native device chooser surfaces as NotFoundError (not reported 
   };
   await assert.rejects(tr.connect(), (e) => e.name !== 'NotFoundError');
 });
+
+test('a failed native connect leaves the transport disconnected, with no listeners left behind', async (t) => {
+  const plugin = fakeNativePlugin(new MockSparkTransport());
+  globalThis.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { BluetoothLe: plugin } };
+  t.after(() => delete globalThis.Capacitor);
+  const keys = new Set();
+  const addListener = plugin.addListener;
+  plugin.addListener = async (key, cb) => {
+    keys.add(key);
+    const l = await addListener(key, cb);
+    return { remove: () => (keys.delete(key), l.remove()) };
+  };
+  let disconnects = 0;
+  plugin.disconnect = async () => void disconnects++;
+  plugin.connect = async () => {
+    throw new Error('Connection timeout');
+  };
+  const tr = new CapacitorBleTransport();
+  let dropped = 0;
+  tr.onDisconnect = () => dropped++;
+  await assert.rejects(tr.connect(), /Connection timeout/);
+  assert.equal(tr.deviceId, null);
+  assert.equal(keys.size, 0);
+  assert.equal(disconnects, 1, 'the half-open link is closed');
+  assert.equal(dropped, 0, 'no disconnected event for a link that never came up');
+  await assert.rejects(tr.write(new Uint8Array([1])), /not connected/);
+});

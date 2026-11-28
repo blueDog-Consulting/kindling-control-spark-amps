@@ -13,8 +13,19 @@ protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
-// Web Bluetooth is still behind a flag in Chromium on Linux.
-if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
+// Web Bluetooth is still behind a flag in Chromium on Linux. Turn on just that feature rather than
+// enable-experimental-web-platform-features, which turns on every experimental Blink feature.
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', 'WebBluetooth');
+
+// One app at a time: two windows would fight over the same amp. A second launch focuses the first.
+const isFirstInstance = app.requestSingleInstanceLock();
+if (!isFirstInstance) app.quit();
+let mainWindow = null;
+app.on('second-instance', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
 
 let pendingBluetoothCallback = null;
 
@@ -101,15 +112,16 @@ ipcMain.on('bt:select', (_e, id) => {
 });
 
 app.whenReady().then(() => {
+  if (!isFirstInstance) return; // quitting: the first instance has been focused instead
   protocol.handle(SCHEME, (req) => {
     const { pathname } = new URL(req.url);
     const file = normalize(join(root, decodeURIComponent(pathname)));
     if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) return new Response('forbidden', { status: 403 });
     return net.fetch(pathToFileURL(file).toString());
   });
-  createWindow();
+  mainWindow = createWindow();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
   });
 });
 

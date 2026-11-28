@@ -305,3 +305,33 @@ test('a clean preset read is not repeated', async () => {
   await c.getPreset(0);
   assert.equal(sent.length, 1);
 });
+
+test('a preset whose own checksum byte is wrong is read once more, like a bad chunk', async () => {
+  const { c } = await connected();
+  const real = c.request.bind(c);
+  let calls = 0;
+  c.request = async (msg, opts) => {
+    const r = await real(msg, opts);
+    if (msg.cmd === 0x02 && msg.sub === 0x01 && calls++ === 0) return { ...r, preset: { ...r.preset, checksumOk: false } };
+    return r;
+  };
+  const p = await c.getPreset(1);
+  assert.equal(calls, 2);
+  assert.notEqual(p.checksumOk, false);
+});
+
+test('storePreset refuses slots the amp does not have, once the handshake knows the model', async () => {
+  const { c } = await connected({ name: 'Spark 40' });
+  await c.handshake();
+  const preset = demoPresets()[0];
+  await assert.rejects(c.storePreset(preset, 4), RangeError);
+  await assert.rejects(c.storePreset(preset, 0x7f), RangeError);
+  await c.storePreset(preset, 3);
+});
+
+test('storePreset accepts slots 4-7 on a Spark 2', async () => {
+  const { c } = await connected({ name: 'Spark 2' });
+  await c.handshake();
+  await c.storePreset(demoPresets(8)[0], 7);
+  await assert.rejects(c.storePreset(demoPresets(8)[0], 8), RangeError);
+});
