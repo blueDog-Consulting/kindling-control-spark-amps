@@ -106,7 +106,7 @@
     "@capacitor/preferences": "8.0.1",
     "@capacitor/share": "8.0.3",
     "@resvg/resvg-js": "2.6.2",
-    "electron": "44.9.3",
+    "electron": "45.3.2",
     "electron-builder": "26.17.0",
     "wrangler": "latest"
   },

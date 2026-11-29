@@ -86,7 +86,8 @@ release-notes/           versioned store "What's new" text: <version>/android.tx
 TRADEMARKS.md            what forks may do with the name, logo, app ID and store presence (the GPL covers the code only)
 docs/                    PROTOCOL.md (wire format), APPS.md (building apps), CAPTURE.md (sniffing the official app), RELEASING.md, FOOTSWITCH.md (pedals),
                          TELEMETRY.md (anonymous error reports), FEATURE-WORKFLOW.md (feature requests -> Superpowers plan/build PRs),
-                         ISSUES.md (issue forms, platform labels, the project board)
+                         ISSUES.md (issue forms, platform labels, the project board),
+                         STACK-REVIEW-<date>.md (dated stack reviews: verdict, iOS fit, upkeep dates; point-in-time, re-check before acting)
 telemetry/               Cloudflare Worker (worker.js, wrangler.jsonc, schema.sql for D1) that receives error reports and Console logs and opens issues; deployed by Cloudflare Workers Builds on every push to main
 ```
 
@@ -162,6 +163,7 @@ npm run release:ios -- v0.3.0           # macOS + Xcode: unsigned iOS Simulator 
 
 **Desktop security:**
 - Keep `contextIsolation: true`, `sandbox: true` and `nodeIntegration: false`.
+- Electron is **45.3.2** (from 44.9.3, 2026-11-29). Electron supports only the latest three majors (a new one every 8 weeks); 45 is supported until 2027-04-27. Dependabot doesn't cover npm, so bump it by hand. Since 45, sandboxed preloads can only `require('electron')` (no `Buffer`, `events`, `timers`, `url`), and a `window.open` child whose sandbox setting differs from its opener's gets its own process: keep every window sandboxed, or the Console pop-out's `adoptNode` breaks. Details: `docs/STACK-REVIEW-2026-11-29.md`.
 - `src/index.html` and `src/console.html` carry a strict CSP meta tag (no inline script or style; `connect-src` is `'self'` plus `ENDPOINT`'s origin), checked by `test/csp.test.js`. Keep it before the app's script and stylesheet, and add any new fetch host to `connect-src`. The guide has none (it has one inline script and is also served by the website).
 - One instance at a time (`app.requestSingleInstanceLock()`; a second launch focuses the main window).
 - Linux: Web Bluetooth is enabled with `--enable-features=WebBluetooth`, not `enable-experimental-web-platform-features` (unverified with a real amp on Linux).
