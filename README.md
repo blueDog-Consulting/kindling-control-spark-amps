@@ -112,7 +112,7 @@ The protocol itself is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 | `test/` | `node:test` suites and real-capture fixtures |
 | `src/guide/` | the user guide, shown in the app's Help panel (the website also serves a copy at `/guide/`) |
 | `telemetry/` | Cloudflare Worker (+ D1 schema) that receives the apps' anonymous error reports and opens issues ([TELEMETRY.md](docs/TELEMETRY.md)) |
-| `docs/` | [PROTOCOL.md](docs/PROTOCOL.md), [APPS.md](docs/APPS.md), [CAPTURE.md](docs/CAPTURE.md), [RELEASING.md](docs/RELEASING.md), [TELEMETRY.md](docs/TELEMETRY.md), [FEATURE-WORKFLOW.md](docs/FEATURE-WORKFLOW.md), [FOOTSWITCH.md](docs/FOOTSWITCH.md) |
+| `docs/` | [PROTOCOL.md](docs/PROTOCOL.md), [APPS.md](docs/APPS.md), [CAPTURE.md](docs/CAPTURE.md), [RELEASING.md](docs/RELEASING.md), [TELEMETRY.md](docs/TELEMETRY.md), [FEATURE-WORKFLOW.md](docs/FEATURE-WORKFLOW.md), [FOOTSWITCH.md](docs/FOOTSWITCH.md), [STACK-REVIEW-2026-11-29.md](docs/STACK-REVIEW-2026-11-29.md) |
 | `.github/workflows/` | CI (tests + docs check), the tag-driven app releases, and the error-report auto-fix agent |
 
 ## Development
