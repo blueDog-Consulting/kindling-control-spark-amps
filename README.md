@@ -43,6 +43,7 @@ Build instructions for each are in [docs/APPS.md](docs/APPS.md).
   * **Reorder chain** (experimental) lets you drag effects into a new order and try it on the amp. The Spark firmware is believed to use a fixed order, so the app reads the result back and tells you whether your amp kept it.
 * **Presets:** **New** creates a preset, either from the current sound or blank, and puts it on the amp to shape. **Save…** keeps it in *My presets* on this device, stores it in one of the amp's preset slots, or both. The Presets tab lists saved presets to load, export or delete, and imports JSON files. The format is compatible with [Ignitron](https://github.com/stangreg/Ignitron)'s preset files.
 * **Tuner** on models that support it.
+* **Footswitch:** switch presets and banks, turn effects on and off and switch the tuner from a Bluetooth pedal: keyboard-style pedals (page turners, [Ignitron](https://github.com/stangreg/Ignitron) in Keyboard mode) or Bluetooth LE MIDI pedals, with press-to-learn buttons. See [docs/FOOTSWITCH.md](docs/FOOTSWITCH.md).
 * **Console:** every message in both directions, decoded, with the raw hex. **Copy** puts the log on the clipboard as text for bug reports. You can also send arbitrary commands. On the web and desktop, **Pop out** moves it into its own window, so you can watch the traffic while you use the Tone screen.
 * **Capture decoder:** load an Android `btsnoop_hci.log` and see exactly what the official app sends. This is how you reverse engineer the features that aren't covered yet. See [docs/CAPTURE.md](docs/CAPTURE.md).
 
@@ -111,7 +112,7 @@ The protocol itself is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 | `test/` | `node:test` suites and real-capture fixtures |
 | `src/guide/` | the user guide, shown in the app's Help panel (the website also serves a copy at `/guide/`) |
 | `telemetry/` | Cloudflare Worker (+ D1 schema) that receives the apps' anonymous error reports and opens issues ([TELEMETRY.md](docs/TELEMETRY.md)) |
-| `docs/` | [PROTOCOL.md](docs/PROTOCOL.md), [APPS.md](docs/APPS.md), [CAPTURE.md](docs/CAPTURE.md), [RELEASING.md](docs/RELEASING.md), [TELEMETRY.md](docs/TELEMETRY.md), [FEATURE-WORKFLOW.md](docs/FEATURE-WORKFLOW.md) |
+| `docs/` | [PROTOCOL.md](docs/PROTOCOL.md), [APPS.md](docs/APPS.md), [CAPTURE.md](docs/CAPTURE.md), [RELEASING.md](docs/RELEASING.md), [TELEMETRY.md](docs/TELEMETRY.md), [FEATURE-WORKFLOW.md](docs/FEATURE-WORKFLOW.md), [FOOTSWITCH.md](docs/FOOTSWITCH.md) |
 | `.github/workflows/` | CI (tests + docs check), the tag-driven app releases, and the error-report auto-fix agent |
 
 ## Development

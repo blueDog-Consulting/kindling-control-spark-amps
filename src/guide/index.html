@@ -46,6 +46,7 @@
         <li><a href="#sharing">Sharing presets online</a></li>
         <li><a href="#reorder">Reordering the chain (experimental)</a></li>
         <li><a href="#tuner">Tuner</a></li>
+        <li><a href="#footswitch">Footswitch</a></li>
         <li><a href="#console">Console</a></li>
         <li><a href="#capture">Capture</a></li>
         <li><a href="#troubleshooting">Troubleshooting</a></li>
@@ -285,6 +286,40 @@
       </section>
 
       <!-- ------------------------------------------------------------------ -->
+      <section id="footswitch">
+        <h2>Footswitch</h2>
+        <p>
+          A Bluetooth pedal can switch presets and banks, turn effect blocks on and off and switch the tuner, while the app keeps the amp connected.
+          Open <strong>Settings</strong> (the gear button) and press <strong>Footswitch…</strong>. Two kinds of pedal work:
+        </p>
+        <ul>
+          <li>
+            <strong>Keyboard-style pedals</strong>, such as page turners, that type keys. Pair the pedal in your phone's or computer's Bluetooth settings,
+            then switch on <strong>Use key presses from a pedal</strong>. Key presses only count while no dialog is open and you aren't typing in a text box.
+          </li>
+          <li>
+            <strong>Bluetooth MIDI pedals.</strong> Don't pair these in the system settings: press <strong>Connect MIDI pedal…</strong> and pick the pedal.
+            It stays connected next to the amp until you disconnect it or close the app. Note, program change and control change messages work;
+            set the pedal's buttons to <em>momentary</em> if it has the option, because a toggling button only counts every other press.
+          </li>
+        </ul>
+        <p>
+          Under <strong>Buttons</strong>, press <strong>Learn</strong> next to an action, then the pedal button you want for it. A button does one thing at a time:
+          learning it for a new action takes it away from the old one. <strong>Clear</strong> removes an action's buttons, <strong>Add a layout…</strong> adds a
+          ready-made set, and <strong>Reset to defaults</strong> goes back to the start. The buttons are saved on this device.
+        </p>
+        <p>
+          <strong>Ignitron:</strong> start it in <em>Keyboard mode</em> (hold Preset 3 while it starts) and pair it as a keyboard. The default buttons already match it:
+          short presses on 1–4 select presets 1–4, the two bank buttons change bank (Spark 2), and long presses on 1–4 switch drive, modulation, delay and reverb on and off.
+          Its APP mode isn't needed: in Keyboard mode the app talks to the amp, so there are no presets to keep in sync on the pedal.
+        </p>
+        <p class="note">
+          Footswitch support has been tested with the simulated amp only, not yet with real pedals. Positive Grid's own Spark Control footswitch isn't supported yet.
+          If your pedal doesn't work, <a href="#send-log">send your Console log</a>: every pedal press and what it did is logged there.
+        </p>
+      </section>
+
+      <!-- ------------------------------------------------------------------ -->
       <section id="troubleshooting">
         <h2>Troubleshooting</h2>
         <dl class="faq">
@@ -340,7 +375,7 @@
       <section id="settings">
         <h2>Settings and About</h2>
         <p>
-          The gear button in the top bar opens <strong>Settings</strong>. In released apps it holds the <strong>Send anonymous error reports</strong> switch (see <a href="#privacy">Privacy and error reports</a>) and the <strong>Send Console log…</strong> button (see <a href="#send-log">Sending your Console log</a>).
+          The gear button in the top bar opens <strong>Settings</strong>. It opens the <strong>Footswitch…</strong> settings (see <a href="#footswitch">Footswitch</a>). In released apps it also holds the <strong>Send anonymous error reports</strong> switch (see <a href="#privacy">Privacy and error reports</a>) and the <strong>Send Console log…</strong> button (see <a href="#send-log">Sending your Console log</a>).
           The <strong>About</strong> part shows which version and which app you're using (include both when you report a problem), with links to the source code, the issue tracker and this guide.
         </p>
       </section>

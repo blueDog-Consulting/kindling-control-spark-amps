@@ -17,12 +17,15 @@ import {
   blankPreset,
   defaultParams,
   randomUuid,
+  slotOf,
 } from '../spark/index.js';
 import { PresetLibrary, KEY as LIBRARY_KEY, LEGACY_KEYS } from './library.js';
 import { isNativeApp, shareTextFile, preferencesStorage } from './native.js';
 import { createRig } from './rig.js';
 import { ConnectionController, createRefresher, findPedal } from './connection.js';
 import { createReporter, detectApp, scrubLog } from './telemetry.js';
+import { Footswitch, ACTIONS, LAYOUTS, keyInput, midiInput, describeInput, stepSlot, findSlotBlock } from './footswitch.js';
+import { BleMidiPedal, MockMidiPedal } from './midi-pedal.js';
 import { VERSION } from '../version.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -740,6 +743,166 @@ function showTuner(t) {
 }
 
 // ---------------------------------------------------------------------------
+// footswitch: keyboard-style and Bluetooth MIDI pedals (footswitch.js, midi-pedal.js; issue #10)
+// ---------------------------------------------------------------------------
+
+const PEDAL_RUN = {
+  preset1: () => pedalSelect(state.bank * PRESETS_PER_BANK + 0),
+  preset2: () => pedalSelect(state.bank * PRESETS_PER_BANK + 1),
+  preset3: () => pedalSelect(state.bank * PRESETS_PER_BANK + 2),
+  preset4: () => pedalSelect(state.bank * PRESETS_PER_BANK + 3),
+  presetNext: () => pedalSelect(stepSlot(currentHwSlot(), 1, state.presetSlots)),
+  presetPrev: () => pedalSelect(stepSlot(currentHwSlot(), -1, state.presetSlots)),
+  bankUp: () => pedalBank(1),
+  bankDown: () => pedalBank(-1),
+  tuner: () => {
+    const t = $('#tuner-on');
+    if (t.disabled) return;
+    t.checked = !t.checked;
+    t.dispatchEvent(new Event('change'));
+  },
+};
+
+/** The hardware slot the pedal steps from: the selected one, or the last one used in this bank. */
+const currentHwSlot = () => (isHwSlot(state.slot) ? state.slot : state.bank * PRESETS_PER_BANK + state.lastIndex);
+
+function pedalSelect(slot) {
+  if (!state.connected || slot >= state.presetSlots) return;
+  if (slot === state.slot) return;
+  return selectSlot(slot);
+}
+
+function pedalBank(delta) {
+  const banks = Math.ceil(state.presetSlots / PRESETS_PER_BANK);
+  if (!state.connected || banks < 2) return;
+  const bank = (((state.bank + delta) % banks) + banks) % banks;
+  return selectSlot(bank * PRESETS_PER_BANK + state.lastIndex);
+}
+
+function pedalToggle(slot) {
+  if (!state.connected || !state.preset) return;
+  const i = findSlotBlock(state.preset, slot, slotOf);
+  if (i < 0) return;
+  const fx = state.preset.pedals[i];
+  fx.isOn = !fx.isOn;
+  rig.setOnOff(i, fx.isOn);
+  rig.flash(i);
+  state.client.setEffectOnOff(fx.name, fx.isOn).catch((e) => (logLine('err', e.message), reportError('set-on-off', e)));
+}
+
+const footswitch = new Footswitch({
+  storage: safeLocalStorage(),
+  run: (action, input) => {
+    logLine('info', `footswitch: ${describeInput(input)} → ${ACTIONS.find((a) => a.id === action)?.label ?? action}`);
+    if (action.startsWith('toggle:')) return pedalToggle(action.slice(7));
+    PEDAL_RUN[action]?.();
+  },
+});
+
+const midiPedal = useMock ? new MockMidiPedal() : new BleMidiPedal();
+if (useMock) window.mockPedal = midiPedal; // devtools: mockPedal.cc(80), mockPedal.note(60)
+midiPedal.onLog = (text) => logLine('info', text);
+midiPedal.onMessage = (msg) => footswitch.handle(midiInput(msg), 'midi');
+midiPedal.onDisconnect = () => {
+  logLine('info', 'MIDI pedal disconnected');
+  toast('The MIDI pedal disconnected.', 'warn');
+  renderPedalDialog();
+};
+
+document.addEventListener('keydown', (e) => {
+  // While learning, any usable key is taken (even in the dialog); otherwise only with keyboard pedals on
+  // and no dialog open, so typing a preset name or using a dialog never changes the amp.
+  const learning = !!footswitch.learning;
+  if (!learning && (!footswitch.enabled || document.querySelector('dialog[open]'))) return;
+  const el = e.target instanceof Element ? e.target : null;
+  const target = learning ? {} : { tag: el?.tagName, type: el?.getAttribute?.('type') ?? (el?.tagName === 'INPUT' ? 'text' : ''), role: el?.getAttribute?.('role'), editable: !!el?.isContentEditable };
+  const input = keyInput(e, target);
+  if (!input) return;
+  if (footswitch.handle(input, 'key')) e.preventDefault();
+});
+
+function renderPedalDialog() {
+  $('#pedal-keys-on').checked = footswitch.enabled;
+  const supported = useMock || BleMidiPedal.isSupported();
+  $('#pedal-midi-connect').disabled = !supported;
+  $('#pedal-midi-connect').textContent = midiPedal.connected ? 'Disconnect MIDI pedal' : 'Connect MIDI pedal…';
+  $('#pedal-midi-status').textContent = !supported
+    ? 'Bluetooth isn\'t available here.'
+    : midiPedal.connected
+      ? `Connected: ${midiPedal.name}`
+      : 'No MIDI pedal connected.';
+  const learning = footswitch.learning;
+  $('#pedal-map').replaceChildren(
+    ...ACTIONS.map((a) => {
+      const li = document.createElement('li');
+      li.classList.toggle('learning', learning === a.id);
+      const inputs = footswitch.inputsFor(a.id);
+      const label = Object.assign(document.createElement('span'), { className: 'pedal-action', textContent: a.label });
+      const bound = Object.assign(document.createElement('span'), {
+        className: 'pedal-inputs',
+        textContent: learning === a.id ? 'Press a pedal button…' : inputs.length ? inputs.map(describeInput).join(', ') : 'Not set',
+      });
+      const buttons = Object.assign(document.createElement('span'), { className: 'pedal-buttons' });
+      const learn = Object.assign(document.createElement('button'), { type: 'button', textContent: learning === a.id ? 'Cancel' : 'Learn' });
+      learn.setAttribute('aria-label', `${learning === a.id ? 'Cancel learning' : 'Learn'}: ${a.label}`);
+      learn.addEventListener('click', () => {
+        if (footswitch.learning === a.id) return footswitch.cancelLearn();
+        footswitch.learn(a.id).then((input) => input && toast(`${describeInput(input)} now does: ${a.label}`, 'ok'));
+      });
+      const clear = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Clear', disabled: !inputs.length });
+      clear.setAttribute('aria-label', `Clear: ${a.label}`);
+      clear.addEventListener('click', () => footswitch.clear(a.id));
+      buttons.append(learn, clear);
+      li.append(label, buttons, bound);
+      return li;
+    }),
+  );
+}
+
+for (const [id, layout] of Object.entries(LAYOUTS)) $('#pedal-layout').append(new Option(layout.label, id));
+$('#pedal-layout').addEventListener('change', (e) => {
+  if (!e.target.value) return;
+  footswitch.applyLayout(e.target.value);
+  e.target.value = '';
+});
+$('#pedal-reset').addEventListener('click', () => {
+  if (confirm('Reset all pedal buttons to the defaults (Ignitron and page-turner keys)?')) footswitch.reset();
+});
+$('#pedal-keys-on').addEventListener('change', (e) => (footswitch.enabled = e.target.checked));
+footswitch.addEventListener('change', () => $('#pedal-dialog').open && renderPedalDialog());
+
+$('#pedal-midi-connect').addEventListener('click', async () => {
+  if (midiPedal.connected) return midiPedal.disconnect();
+  const btn = $('#pedal-midi-connect');
+  btn.disabled = true;
+  $('#pedal-midi-status').textContent = 'Connecting…';
+  btPickerFor = 'pedal';
+  try {
+    const { name } = await midiPedal.connect();
+    logLine('info', `MIDI pedal connected: ${name}`);
+  } catch (err) {
+    if (err.name !== 'NotFoundError') {
+      logLine('err', err.message);
+      reportError('midi-connect', err);
+      toast(`Couldn't connect the MIDI pedal: ${err.message}`, 'warn', { label: 'Troubleshooting', run: () => openHelp('footswitch') });
+    }
+  } finally {
+    btPickerFor = 'amp';
+    renderPedalDialog();
+  }
+});
+
+$('#pedal-open').addEventListener('click', () => {
+  $('#settings-dialog').close();
+  renderPedalDialog();
+  $('#pedal-dialog').showModal();
+});
+$('#pedal-dialog').addEventListener('close', () => footswitch.cancelLearn());
+$('#pedal-dialog').addEventListener('click', (e) => {
+  if (e.target.closest('[data-help]')) $('#pedal-dialog').close();
+});
+
+// ---------------------------------------------------------------------------
 // console
 // ---------------------------------------------------------------------------
 
@@ -933,6 +1096,9 @@ tabs.forEach((t, i) => {
 // process forwards the scan results and we show our own picker.
 // ---------------------------------------------------------------------------
 
+// What the next Bluetooth chooser is for: the amp (Connect) or a MIDI pedal (Footswitch).
+let btPickerFor = 'amp';
+
 function setupDesktopDevicePicker(desktop) {
   const dialog = $('#bt-picker');
   const list = $('#bt-list');
@@ -945,6 +1111,11 @@ function setupDesktopDevicePicker(desktop) {
   desktop.onBluetoothDevices((devices) => {
     if (!open) {
       open = true;
+      const pedal = btPickerFor === 'pedal';
+      $('#bt-title').textContent = pedal ? 'Choose your MIDI pedal' : 'Choose your amp';
+      $('#bt-scanning').textContent = pedal
+        ? 'Scanning… make sure the pedal is on and not connected to anything else.'
+        : 'Scanning… make sure the amp is on and the official app is closed.';
       dialog.showModal();
     }
     list.replaceChildren(
