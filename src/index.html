@@ -248,9 +248,46 @@
     </form>
   </dialog>
 
+  <dialog id="pedal-dialog" class="pedal-dialog" aria-labelledby="pedal-title">
+    <form method="dialog" class="dialog-form">
+      <div class="dialog-title"><h2 id="pedal-title">Footswitch</h2><button type="button" class="help-link" data-help="footswitch" aria-label="Help: footswitch">?</button></div>
+      <section class="settings-section pedal-source" aria-labelledby="pedal-keys-title">
+        <h3 id="pedal-keys-title">Keyboard-style pedals</h3>
+        <label class="row"><input type="checkbox" id="pedal-keys-on"> Use key presses from a pedal</label>
+        <p class="hint">Pair the pedal in your system's Bluetooth settings first. Page turners and Ignitron in Keyboard mode work like this. While it's on, the keys below control the amp.</p>
+      </section>
+      <section class="settings-section pedal-source" aria-labelledby="pedal-midi-title">
+        <h3 id="pedal-midi-title">Bluetooth MIDI pedal</h3>
+        <p class="hint" id="pedal-midi-status" role="status">No MIDI pedal connected.</p>
+        <button type="button" id="pedal-midi-connect">Connect MIDI pedal…</button>
+        <p class="hint">Don't pair it in your system's Bluetooth or MIDI settings: the app connects to it directly. Set its buttons to momentary if you can.</p>
+      </section>
+      <section class="settings-section" aria-labelledby="pedal-map-title">
+        <h3 id="pedal-map-title">Buttons</h3>
+        <p class="hint">Press <strong>Learn</strong>, then the pedal button you want for that action.</p>
+        <ul id="pedal-map" class="pedal-map"></ul>
+        <div class="row">
+          <label for="pedal-layout" class="sr-only">Add a ready-made layout</label>
+          <select id="pedal-layout">
+            <option value="">Add a layout…</option>
+          </select>
+          <button type="button" id="pedal-reset">Reset to defaults</button>
+        </div>
+      </section>
+      <div class="row dialog-buttons">
+        <button value="close" class="primary">Close</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <form method="dialog" class="dialog-form">
       <div class="dialog-title"><h2 id="settings-title">Settings</h2><button type="button" class="help-link" data-help="settings" aria-label="Help: settings and about">?</button></div>
+      <section id="settings-footswitch" class="settings-section" aria-labelledby="settings-footswitch-title">
+        <h3 id="settings-footswitch-title">Footswitch</h3>
+        <p class="hint">Use a Bluetooth pedal to switch presets and turn effects on and off: keyboard-style pedals (page turners, Ignitron in Keyboard mode) or Bluetooth MIDI pedals.</p>
+        <button type="button" id="pedal-open">Footswitch…</button>
+      </section>
       <section id="settings-reports" class="settings-section" aria-labelledby="settings-reports-title" hidden>
         <h3 id="settings-reports-title">Error reports</h3>
         <label class="row"><input type="checkbox" id="error-reports-on"> Send anonymous error reports</label>

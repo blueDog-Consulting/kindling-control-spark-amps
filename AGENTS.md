@@ -51,6 +51,8 @@ src/                     everything that ships; served as-is, no bundler, no bui
   app/rig.js             the rig view: chain strip (incl. reorder), amp head, pedalboard; param sync registry
   app/controls.js        reusable controls: rotary knob (native range + SVG dial), footswitch, toggle, selector
   app/library.js         "My presets" on-device library (localStorage, falls back to memory)
+  app/footswitch.js      pedal buttons -> actions: keyInput(), parseBleMidi(), midiInput(), Footswitch (mapping, learn, storage); DOM-free, tested
+  app/midi-pedal.js      BleMidiPedal (BLE MIDI pedal over Web Bluetooth or the Capacitor plugin), MockMidiPedal for ?mock
   app/telemetry.js       anonymous error reports: scrub(), sanitizeReport() (shared with the Worker), createReporter()
   version.js             VERSION: 'dev' in git, stamped by the release workflow (tools/stamp-version.js)
   guide/                 user guide (index.html + guide.css), shown in the in-app Help panel; also /guide/ on the website
@@ -82,7 +84,7 @@ build/                   generated desktop icons for electron-builder (committed
 test/                    node:test suites; test/fixtures holds real captures
 release-notes/           versioned store "What's new" text: <version>/android.txt, macos.txt
 TRADEMARKS.md            what forks may do with the name, logo, app ID and store presence (the GPL covers the code only)
-docs/                    PROTOCOL.md (wire format), APPS.md (building apps), CAPTURE.md (sniffing the official app), RELEASING.md,
+docs/                    PROTOCOL.md (wire format), APPS.md (building apps), CAPTURE.md (sniffing the official app), RELEASING.md, FOOTSWITCH.md (pedals),
                          TELEMETRY.md (anonymous error reports), FEATURE-WORKFLOW.md (feature requests -> Superpowers plan/build PRs),
                          ISSUES.md (issue forms, platform labels, the project board)
 telemetry/               Cloudflare Worker (worker.js, wrangler.jsonc, schema.sql for D1) that receives error reports and Console logs and opens issues; deployed by Cloudflare Workers Builds on every push to main
@@ -165,6 +167,15 @@ npm run release:ios -- v0.3.0           # macOS + Xcode: unsigned iOS Simulator 
 - Linux: Web Bluetooth is enabled with `--enable-features=WebBluetooth`, not `enable-experimental-web-platform-features` (unverified with a real amp on Linux).
 - The preload only exposes the Bluetooth picker bridge (`window.kindlingDesktop`).
 - External links open in the system browser.
+
+## Footswitch (Bluetooth pedals, issue #10)
+
+- Two kinds of pedal: **keyboard-style** (HID: page turners, Ignitron in Keyboard mode) and **Bluetooth LE MIDI**. Positive Grid's Spark Control footswitch is **not** supported yet: it needs a traffic capture first (Jeremy's scope decision, 2026-11-29). Details: `docs/FOOTSWITCH.md`; guide section `#footswitch`.
+- `src/app/footswitch.js` is DOM-free: `keyInput()` and `midiInput()` turn a keydown or MIDI message into an input id (`key:a`, `key:PageDown`, `midi:cc|note|pc:<ch 0-15>:<n>`), and `Footswitch` maps ids to `ACTIONS` (presets 1-4, next/prev, bank up/down, `toggle:<slot>` for each `SLOT_ORDER` block but the amp, tuner). `app.js` carries the actions out (`PEDAL_RUN`, `pedalToggle()`), through the same paths as the buttons (`selectSlot`, `rig.setOnOff`, `#tuner-on`). Add new actions to `ACTIONS` and `PEDAL_RUN` together.
+- Key presses only count when **Use key presses from a pedal** is on (off by default), no `<dialog>` is open, and focus isn't in a text field; arrow/Page keys stay with a focused knob or tab, but other keys still work there (the Ignitron sends `1`-`6`/`A`-`D`). Ctrl/Alt/Meta, auto-repeat, Tab, Enter, Escape and Space never count. MIDI presses count whenever a MIDI pedal is connected. Releases don't count (Note Off, velocity 0, CC < 64); one button within 120 ms counts once.
+- `DEFAULT_BINDINGS` = the Ignitron layout (`1`-`4` presets, `5`/`6` bank down/up, `a`-`d` drive/mod/delay/reverb) + the page-turner layout (arrows, Page Up/Down). Stored in localStorage `kindling-control.footswitch.v1` (`{enabled, bindings}`); `_load()` drops entries that aren't valid ids or known actions.
+- The MIDI pedal is a **second Bluetooth link** owned by `BleMidiPedal`, independent of the amp's `ConnectionController`. It uses the standard BLE MIDI service/characteristic directly (Web Bluetooth, or `@capacitor-community/bluetooth-le` in the native apps), **not Web MIDI**, which the Android/iOS web views lack. The pedal must not be paired in the OS. In Electron the shared device chooser (`#bt-picker`) is retitled via `btPickerFor`. `?mock` swaps in `MockMidiPedal`, exposed as `window.mockPedal` (`.cc(n)`, `.note(n)`, `.program(n)`).
+- Everything here is tested against the simulator and fakes only (**unverified** with real pedals). Every press is logged to the Console as `footswitch: <input> → <action>`.
 
 ## User guide and in-app help
 
