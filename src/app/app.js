@@ -27,6 +27,7 @@ import { createReporter, detectApp, scrubLog } from './telemetry.js';
 import { Footswitch, ACTIONS, LAYOUTS, keyInput, midiInput, describeInput, stepSlot, findSlotBlock } from './footswitch.js';
 import { BleMidiPedal, MockMidiPedal } from './midi-pedal.js';
 import { VERSION } from '../version.js';
+import { createUpdater, updateTarget, installKind } from './updates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -667,6 +668,8 @@ function openSettings() {
   }
   $('#settings-log').hidden = !reports;
   $('#send-log-open').disabled = !errors.canSendLog;
+  $('#settings-updates').hidden = !updater?.available;
+  if (updater?.available) $('#updates-auto').checked = updater.auto;
   $('#settings-dialog').showModal();
 }
 $('#settings-open').addEventListener('click', openSettings);
@@ -702,6 +705,112 @@ $('#error-reports-on').addEventListener('change', (e) => (errors.enabled = e.tar
 $('#settings-dialog').addEventListener('click', (e) => {
   if (e.target.closest('[data-help]')) $('#settings-dialog').close();
 });
+
+// In-app updates (updates.js, docs/APPS.md#in-app-updates): desktop and the Android APK from GitHub Releases.
+// Not in the browser, dev builds, iOS, the Google Play app or with ?mock. The automatic check runs at most
+// once a day and only offers; nothing is downloaded or installed until the user presses the button.
+let updater = null;
+let pendingUpdate = null;
+const fmtSize = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`);
+const UPDATE_HOW = {
+  android: 'Android asks you to confirm the install. The first time, it may ask you to allow installs from KindlingControl: allow it, come back and press the button again.',
+  installer: 'The installer opens and KindlingControl closes, which disconnects the amp.',
+  restart: 'KindlingControl replaces itself and restarts, which disconnects the amp.',
+  open: 'The file is saved to your Downloads folder and opened with your system\'s installer, where you finish the update.',
+};
+
+function showUpdate(update) {
+  pendingUpdate = update;
+  const d = $('#update-dialog');
+  $('#update-version').textContent = update.version;
+  $('#update-current').textContent = VERSION;
+  $('#update-notes').href = update.page;
+  $('#update-size').textContent = update.asset.size ? fmtSize(update.asset.size) : update.asset.name;
+  $('#update-how').textContent = UPDATE_HOW[installKind(updater.target)];
+  $('#update-progress').hidden = true;
+  $('#update-state').textContent = '';
+  $('#update-install').disabled = false;
+  d.returnValue = '';
+  if (!d.open) d.showModal();
+}
+
+async function checkUpdates({ manual }) {
+  if (!updater?.available) return;
+  const status = $('#updates-status');
+  if (manual) {
+    status.textContent = 'Checking…';
+    $('#updates-check').disabled = true;
+  }
+  try {
+    const update = await updater.check({ manual });
+    logLine('info', update ? `update: ${update.version} is available (${update.asset.name})` : 'update: this is the newest version');
+    if (manual) status.textContent = update ? `Version ${update.version} is available.` : `You have the newest version (${VERSION}).`;
+    if (update) {
+      if (manual) $('#settings-dialog').close();
+      showUpdate(update);
+    }
+  } catch (err) {
+    logLine('err', `update check failed: ${err.message}`);
+    if (manual) status.textContent = `Couldn't check for updates: ${err.message}`;
+  } finally {
+    $('#updates-check').disabled = false;
+  }
+}
+
+$('#updates-auto').addEventListener('change', (e) => (updater.auto = e.target.checked));
+$('#updates-check').addEventListener('click', () => checkUpdates({ manual: true }));
+$('#update-dialog').addEventListener('close', () => {
+  if ($('#update-dialog').returnValue === 'skip' && pendingUpdate) updater.skip(pendingUpdate.version);
+});
+$('#update-dialog').addEventListener('click', (e) => {
+  if (e.target.closest('[data-help]')) $('#update-dialog').close();
+});
+$('#update-install').addEventListener('click', async () => {
+  if (!pendingUpdate) return;
+  const bar = $('#update-progress');
+  const stateEl = $('#update-state');
+  $('#update-install').disabled = true;
+  bar.hidden = false;
+  bar.removeAttribute('value'); // indeterminate until the size is known
+  stateEl.textContent = 'Downloading…';
+  try {
+    const result = await updater.install(pendingUpdate, {
+      onProgress: ({ received, total }) => {
+        if (total > 0) {
+          bar.max = total;
+          bar.value = received;
+          stateEl.textContent = `Downloading… ${fmtSize(received)} of ${fmtSize(total)}`;
+        }
+      },
+    });
+    logLine('info', `update: ${pendingUpdate.version} ${result.status}`);
+    bar.hidden = true;
+    if (result.status === 'permission') {
+      stateEl.textContent = 'Allow installs from KindlingControl in the screen that opened, then press Install.';
+      $('#update-install').textContent = 'Install';
+      $('#update-install').disabled = false;
+    } else if (result.status === 'opened') {
+      stateEl.textContent = 'Downloaded and checked. Finish the update in the installer that opened.';
+    } else {
+      stateEl.textContent = updater.target.app === 'android' ? 'Confirm the install in the window Android opened.' : 'Installing…';
+    }
+  } catch (err) {
+    logLine('err', `update failed: ${err.message}`);
+    reportError('update', err);
+    bar.hidden = true;
+    stateEl.textContent = `The update didn't work: ${err.message}`;
+    $('#update-install').disabled = false;
+  }
+});
+
+if (!useMock && VERSION !== 'dev') {
+  updateTarget()
+    .then((target) => {
+      updater = createUpdater({ current: VERSION, target, storage: safeLocalStorage() });
+      if (updater.due) setTimeout(() => checkUpdates({ manual: false }), 5000); // after startup and the first-run question
+    })
+    .catch((err) => logLine('err', `updates unavailable: ${err.message}`));
+}
 
 // First run: ask before sending anything. Until they answer, nothing is sent.
 if (errors.needsConsent && !useMock) {

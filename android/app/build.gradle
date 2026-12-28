@@ -33,6 +33,20 @@ android {
             }
         }
     }
+    // Two distributions of the same app (docs/APPS.md#in-app-updates):
+    //   direct  the APK on GitHub Releases. Can update itself (AppUpdaterPlugin, src/direct/): it asks for
+    //           REQUEST_INSTALL_PACKAGES, which Google Play doesn't allow for self-updating apps.
+    //   play    the bundle for Google Play, which updates it. No updater code and no install permission.
+    // tools/release-android.sh builds directRelease (.apk) and playRelease (.aab).
+    flavorDimensions = ["distribution"]
+    productFlavors {
+        direct {
+            dimension "distribution"
+        }
+        play {
+            dimension "distribution"
+        }
+    }
     buildTypes {
         release {
             if (hasSigning) {

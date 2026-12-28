@@ -3,8 +3,10 @@
 // supplies the Bluetooth device chooser Chromium shows in a normal browser.
 
 import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join, normalize, sep } from 'node:path';
+import * as updater from './updater.js';
 
 const root = fileURLToPath(new URL('../src/', import.meta.url));
 const SCHEME = 'kindling';
@@ -109,6 +111,40 @@ ipcMain.on('bt:select', (_e, id) => {
   if (!pendingBluetoothCallback) return;
   pendingBluetoothCallback(id || ''); // '' cancels requestDevice()
   pendingBluetoothCallback = null;
+});
+
+// In-app updates (desktop/updater.js). The page finds the update on GitHub; this side downloads only
+// this repository's release files, checks the SHA-256 and installs. Nothing happens unless the user asks.
+const updateKind = () => updater.packaging({ isPackaged: app.isPackaged });
+let updateFile = null; // the last file downloaded and checked; install() only takes that one
+ipcMain.handle('update:info', () => ({ platform: process.platform, arch: process.arch, packaging: updateKind() }));
+ipcMain.handle('update:download', async (e, req) => {
+  const kind = updateKind();
+  if (!kind) throw new Error('this copy of the app can\'t update itself');
+  // .deb/.dmg are finished by the user in the system's installer, so keep them where they can find them
+  const dir = kind === 'deb' || kind === 'dmg' ? app.getPath('downloads') : join(app.getPath('temp'), 'kindling-control-update');
+  updateFile = null;
+  updateFile = await updater.download(req, {
+    dir,
+    kind,
+    fetchImpl: (url, opts) => net.fetch(url, opts),
+    onProgress: (p) => !e.sender.isDestroyed() && e.sender.send('update:progress', p),
+  });
+  return updateFile;
+});
+ipcMain.handle('update:install', (_e, file) => {
+  const kind = updateKind();
+  if (!kind || !updateFile || file !== updateFile) throw new Error('download the update first');
+  return updater.install(updateFile, kind, {
+    spawn,
+    openPath: (f) => shell.openPath(f),
+    appImage: process.env.APPIMAGE,
+    quit: () => app.quit(),
+    relaunch: (execPath) => {
+      app.relaunch({ execPath, args: process.argv.slice(1) });
+      app.exit(0);
+    },
+  });
 });
 
 app.whenReady().then(() => {

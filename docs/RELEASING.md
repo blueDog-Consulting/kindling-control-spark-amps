@@ -66,7 +66,7 @@ Committed notes are read from the tag's commit, so `v0.2.0` ships exactly `relea
 
 | App | Rebuilt when these change | Output |
 |---|---|---|
-| Android | `src/`, `android/`, `capacitor.config.json`, `package.json`, `package-lock.json` | `…-android.apk` + `.aab` (signed), or `…-android-debug.apk` |
+| Android | `src/`, `android/`, `capacitor.config.json`, `package.json`, `package-lock.json` | `…-android.apk` (GitHub, updates itself) + `.aab` (Google Play), signed; or `…-android-debug.apk` |
 | Desktop | `src/`, `desktop/`, `build/` (icons), `package.json`, `package-lock.json` | Windows `.exe` (NSIS), Linux `.AppImage` + `.deb` |
 | iOS (compile check) | `src/`, `ios/`, `capacitor.config.json`, `package.json`, `package-lock.json` | nothing published: an unsigned iOS Simulator app, kept as the `ios-simulator-app` workflow artifact |
 
@@ -75,6 +75,8 @@ Committed notes are read from the tag's commit, so `v0.2.0` ships exactly `relea
 - The first tag (no earlier `v*` tag) builds everything.
 
 **macOS** isn't in the pipeline yet either: its build doesn't work in CI so far, so it was taken out of the desktop matrix in `release.yml` to keep it from blocking releases (any failed build skips publishing). Build the `.dmg` locally with `npm run desktop:dist` on a Mac (see [APPS.md](APPS.md)), and add the `macos-latest` row back once it builds.
+
+**In-app updates read these files.** The desktop apps and the GitHub APK find updates by these exact file names (`assetPattern()` in `src/app/updates.js`) and install a file only if it matches GitHub's SHA-256 digest for it. If you rename an artifact (`artifactName` in `package.json`, the `cp` lines in `tools/release-android.sh`), change `assetPattern()` and its test too, or installed apps stop finding updates. Only final releases are offered; pre-releases never are.
 
 ## Android test builds (not releases)
 
@@ -124,7 +126,7 @@ keytool -genkeypair -v -keystore kindling-control-release.keystore -alias kindli
 base64 -w0 kindling-control-release.keystore   # paste the output into ANDROID_KEYSTORE_BASE64
 ```
 
-Without a keystore, CI builds `assembleDebug`. That APK installs by sideloading, but Google Play won't accept it, and you can't upgrade from it to a signed build without uninstalling first.
+Without a keystore, CI builds `assembleDirectDebug`. That APK installs by sideloading, but Google Play won't accept it, and you can't upgrade from it to a signed build without uninstalling first.
 
 **Desktop code signing** (not configured yet): macOS needs a Developer ID certificate plus notarization (electron-builder's `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`). Windows needs a code-signing certificate. Until then, users see Gatekeeper/SmartScreen warnings; the release notes explain how to get past them.
 
@@ -144,7 +146,7 @@ Instead of exporting them each time, put the variables in a git-ignored `.env` a
 
 **Rebuilding a version Play has already seen.** Google Play refuses an upload whose `versionCode` it has seen before, even for the same version name. Keep the tag and bump only the code: `npm run release:android -- v0.1.0 --version-code 10100`. The code must be higher than the tag's own (10099 for a final `v0.1.0`) and below the next version's. Codes between a final release and the next patch version (10100–10198 here) belong to that patch version's pre-releases (`v0.1.1-alpha.N`), so pick the lowest unused one. The output files are named `…-android-vc10100.aab` so they can't be confused with the CI build. CI never passes `--version-code`; it always derives the code from the tag.
 
-The signed build leaves `kindling-control-<version>-android.apk` and `.aab` in `out/` and prints the certificate fingerprint to compare with Play Console (*App signing → Upload key*). It then checks the `.aab` really is signed, and by that keystore's key, and stops if not (`jarsigner -verify` alone reports success for an unsigned file). Passwords reach `keytool` through the environment, never on its command line. It also writes `kindling-control-<version>-android-whatsnew.txt` from `release-notes/<version>/android.txt` when that file exists (it warns if a final version has none; CI would stop). It builds your working tree, not the tag, and warns if `HEAD` isn't the tag. Add `--skip-install` to skip `npm ci`.
+The signed build leaves `kindling-control-<version>-android.apk` and `.aab` in `out/` (the `.apk` is the `direct` flavour, which can update itself from GitHub Releases; the `.aab` is the `play` flavour, without the updater or its `REQUEST_INSTALL_PACKAGES` permission, which Google Play doesn't allow: see [In-app updates](APPS.md#in-app-updates)) and prints the certificate fingerprint to compare with Play Console (*App signing → Upload key*). It then checks the `.aab` really is signed, and by that keystore's key, and stops if not (`jarsigner -verify` alone reports success for an unsigned file). Passwords reach `keytool` through the environment, never on its command line. It also writes `kindling-control-<version>-android-whatsnew.txt` from `release-notes/<version>/android.txt` when that file exists (it warns if a final version has none; CI would stop). It builds your working tree, not the tag, and warns if `HEAD` isn't the tag. Add `--skip-install` to skip `npm ci`.
 
 ## Google Play listing
 

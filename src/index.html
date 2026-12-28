@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <!-- No remote code, no inline script or style (AGENTS.md "Desktop security"). Keep connect-src on ENDPOINT's host. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://errors.kindlingcontrol.app; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://errors.kindlingcontrol.app https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0d0e10">
@@ -248,6 +248,22 @@
     </form>
   </dialog>
 
+  <dialog id="update-dialog" aria-labelledby="update-title">
+    <form method="dialog" class="dialog-form">
+      <div class="dialog-title"><h2 id="update-title">Update available</h2><button type="button" class="help-link" data-help="updates" aria-label="Help: updates">?</button></div>
+      <p>KindlingControl <strong id="update-version"></strong> is available. You have <span id="update-current"></span>.</p>
+      <p class="hint"><a id="update-notes" href="#" target="_blank" rel="noopener">What's new</a> · <span id="update-size"></span></p>
+      <p id="update-how" class="hint"></p>
+      <progress id="update-progress" max="1" value="0" hidden></progress>
+      <p id="update-state" class="hint" role="status"></p>
+      <div class="row dialog-buttons">
+        <button value="skip" id="update-skip">Skip this version</button>
+        <button value="later" id="update-later">Later</button>
+        <button type="button" id="update-install" class="primary">Download and install</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="pedal-dialog" class="pedal-dialog" aria-labelledby="pedal-title">
     <form method="dialog" class="dialog-form">
       <div class="dialog-title"><h2 id="pedal-title">Footswitch</h2><button type="button" class="help-link" data-help="footswitch" aria-label="Help: footswitch">?</button></div>
@@ -298,6 +314,13 @@
         <h3 id="settings-log-title">Console log</h3>
         <p class="hint">Having a problem? Send the Console's log so it can be looked into. You see exactly what is sent first, and nothing is sent unless you press Send.</p>
         <button type="button" id="send-log-open">Send Console log…</button>
+      </section>
+      <section id="settings-updates" class="settings-section" aria-labelledby="settings-updates-title" hidden>
+        <h3 id="settings-updates-title">Updates</h3>
+        <label class="row"><input type="checkbox" id="updates-auto"> Check automatically, once a day</label>
+        <p class="hint">Asks GitHub, where new versions are published, whether there's a newer one. Nothing is downloaded or installed unless you choose to.</p>
+        <button type="button" id="updates-check">Check for updates</button>
+        <p id="updates-status" class="hint" role="status"></p>
       </section>
       <section class="settings-section" aria-labelledby="about-title">
         <h3 id="about-title">About</h3>
