@@ -27,6 +27,7 @@ export const MATERIAL = [
   /^ios\/App\/App\/Info\.plist$/,
   /^package\.json$/, // scripts, entry points, build config, dependencies
   /^\.github\/workflows\//,
+  /^\.github\/review\//, // the Claude PR review bot (review.yml)
   /^\.github\/dependabot\.yml$/, // action updates
   /^src\/version\.js$/,
   /^telemetry\//, // the error-report Worker

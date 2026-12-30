@@ -20,6 +20,7 @@
   "deniedPaths": [
     "LICENSE",
     ".github/workflows/",
+    ".github/review/",
     "telemetry/",
     ".claude/",
     ".github/feature-workflow.json",
