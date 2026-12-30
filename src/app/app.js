@@ -812,10 +812,11 @@ $('#update-install').addEventListener('click', async () => {
       say('Allow installs from KindlingControl in the screen that opened, then press Install.');
       $('#update-install').textContent = 'Install';
       $('#update-install').disabled = false;
-    } else if (result.status === 'opened') {
-      say('Downloaded and checked. Finish the update in the installer that opened.');
-    } else if (updater.target.app === 'android') {
-      say('Confirm the install in the window Android opened.');
+    } else if (result.status === 'opened' || updater.target.app === 'android') {
+      // the system installer may be cancelled or refuse the file: let the user try again with the checked file
+      say(result.status === 'opened' ? 'Downloaded and checked. Finish the update in the installer that opened.' : 'Confirm the install in the window Android opened.');
+      $('#update-install').textContent = 'Install';
+      $('#update-install').disabled = false;
     }
   } catch (err) {
     logLine('err', `update failed: ${err.message}`);

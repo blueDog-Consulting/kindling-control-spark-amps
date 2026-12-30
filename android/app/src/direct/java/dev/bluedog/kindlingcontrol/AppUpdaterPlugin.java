@@ -200,7 +200,12 @@ public class AppUpdaterPlugin extends Plugin {
                 Uri.parse("package:" + getContext().getPackageName())
             );
             settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(settings);
+            try {
+                getContext().startActivity(settings); // some devices have no screen for this setting
+            } catch (Exception e) {
+                call.reject("allow installs from KindlingControl in Android's settings (Apps → Special app access), then try again");
+                return;
+            }
             ret.put("status", "permission");
             call.resolve(ret);
             return;
