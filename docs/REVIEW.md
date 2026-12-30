@@ -47,14 +47,50 @@ of each review names the commit it covers.
 
 ## Setup
 
-1. In the [Claude Console](https://platform.claude.com), create a workspace for
-   this repo, give it a monthly spend limit, and create an API key in it.
-2. Add the key to the repo as an Actions secret named `ANTHROPIC_API_KEY`
-   (Settings → Secrets and variables → Actions).
+No API key. The job signs in to the Claude API with **workload identity
+federation**: GitHub gives it a short-lived OIDC token (`id-token: write`), and
+the script exchanges it for an Anthropic token that lasts minutes. The SDK asks
+GitHub for a fresh token on each exchange, because Anthropic accepts each
+GitHub token only once.
 
-Until the secret exists, the workflow runs and does nothing (a notice in the
-run log says so), so forks don't fail. To turn reviews off, delete the secret or
-disable the **PR review** workflow in the Actions tab.
+1. In the Claude Console, go to **Workload identity** → **Connect workload** →
+   **GitHub Actions** ([guide](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions)).
+   The issuer is `https://token.actions.githubusercontent.com` (discovery).
+   Give the workspace a monthly spend limit.
+2. Make the federation rule match only this workflow on `main`. Both of its
+   triggers (`issue_comment`, `workflow_run`) run on the default branch, so:
+
+   ```json
+   "match": {
+     "subject_prefix": "repo:blueDog-Consulting/kindling-control-spark-amps:ref:refs/heads/main",
+     "audience": "https://api.anthropic.com",
+     "claims": {
+       "repository_owner": "blueDog-Consulting",
+       "job_workflow_ref": "blueDog-Consulting/kindling-control-spark-amps/.github/workflows/review.yml@refs/heads/main"
+     }
+   }
+   ```
+
+   `subject_prefix` is case-sensitive, and GitHub writes the owner as
+   `blueDog-Consulting`. Don't widen it to `pull_request` runs: `pr-opened.yml`
+   never asks for a token, and nothing else needs one. Scope `workspace:developer`
+   is enough.
+3. Add these as Actions **variables** (Settings → Secrets and variables →
+   Actions → Variables). They're ids, not secrets:
+
+   | Variable | Value |
+   | --- | --- |
+   | `ANTHROPIC_FEDERATION_RULE_ID` | the rule's `fdrl_…` id |
+   | `ANTHROPIC_ORGANIZATION_ID` | the organization id (Console → Organization) |
+   | `ANTHROPIC_SERVICE_ACCOUNT_ID` | optional: the rule's `svac_…` service account |
+   | `ANTHROPIC_WORKSPACE_ID` | only if the rule covers more than one workspace |
+
+Until the first two exist, the workflow runs and does nothing (a notice in the
+run log says so), so forks don't fail. To turn reviews off, delete
+`ANTHROPIC_FEDERATION_RULE_ID`, disable the rule in the Console, or disable the
+**PR review** workflow in the Actions tab. A failed exchange is a `401
+Authentication failed`; the Console's authentication history says which check
+failed (usually `match_subject_prefix`).
 
 The model is `claude-opus-5-6`. Set an Actions *variable* named `REVIEW_MODEL`
 to use another; pick one that supports effort, structured outputs and
@@ -67,12 +103,15 @@ instructions. The design assumes that will sometimes work, and limits what it
 could achieve:
 
 - **Claude has no tools.** It gets text and returns JSON. It can't read the
-  runner, reach the network or call GitHub, so it can't leak a secret.
+  runner, reach the network or call GitHub, so it can't leak a token.
+- **There is no stored API key.** The Anthropic token is minted per run from
+  GitHub's OIDC token, lasts minutes, and the rule only accepts this workflow
+  on `main`.
 - **The script decides what is posted.** Inline comments must be on changed
   lines, and mentions, links, images and HTML are broken before posting.
 - **`sensitive` comes from file paths**, not from Claude.
 - **A pull request's code is never checked out or run** in the job that has the
-  API key. `pr-opened.yml` runs without secrets and only signals `review.yml`
+  `id-token: write` permission. `pr-opened.yml` runs without secrets and only signals `review.yml`
   through `workflow_run`, which always runs from the default branch.
 
 Claude sees the diff, the pull request's title and description, `AGENTS.md`,

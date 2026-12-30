@@ -2,7 +2,7 @@
 # any pull request when a maintainer comments /review. How it works and how to
 # tune it: docs/REVIEW.md.
 #
-# This job holds an API key and a write token while handling text and diffs
+# This job can mint an Anthropic token (OIDC) and holds a write token while handling text and diffs
 # written by strangers, so:
 #   - it checks out the default branch only, never the pull request
 #   - the pull request's code is fetched as text and never run
@@ -41,6 +41,9 @@ jobs:
     permissions:
       checks: read
       contents: read
+      # For the OIDC token the script exchanges with Anthropic (workload identity
+      # federation), so no API key is stored. Never passed to Claude.
+      id-token: write
       issues: write
       pull-requests: write
     steps:
@@ -59,6 +62,10 @@ jobs:
 
       - run: node .github/review/index.mjs
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Ids of the Claude Console federation rule; not secrets (docs/REVIEW.md#setup).
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           GITHUB_TOKEN: ${{ github.token }}
           REVIEW_MODEL: ${{ vars.REVIEW_MODEL }}

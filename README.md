@@ -141,7 +141,7 @@ Open feature requests (type **Feature** or label `enhancement`) from maintainers
 
 ## Pull request reviews
 
-Claude reviews contributors' pull requests automatically, and any pull request when a maintainer comments `/review`. It posts a review with inline comments and labels the pull request `needs-fixes` or `ready-to-merge` (plus `sensitive` for risky paths), but never approves or merges. It needs an `ANTHROPIC_API_KEY` Actions secret and does nothing without one. Details: [docs/REVIEW.md](docs/REVIEW.md).
+Claude reviews contributors' pull requests automatically, and any pull request when a maintainer comments `/review`. It posts a review with inline comments and labels the pull request `needs-fixes` or `ready-to-merge` (plus `sensitive` for risky paths), but never approves or merges. It signs in with workload identity federation (GitHub OIDC, no API key) and does nothing until the federation rule's ids are set as Actions variables. Details: [docs/REVIEW.md](docs/REVIEW.md).
 
 ## Reporting bugs and requesting features
 
