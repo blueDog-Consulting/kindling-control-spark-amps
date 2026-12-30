@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ENDPOINT, LOG_ENDPOINT } from '../src/app/telemetry.js';
+import { RELEASES_API } from '../src/app/updates.js';
 
 const page = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 const csp = (html) => {
@@ -16,7 +17,7 @@ test('the app page has a strict CSP that still allows the error-report endpoint'
   assert.deepEqual(p['script-src'], ["'self'"]);
   assert.deepEqual(p['style-src'], ["'self'"]);
   assert.deepEqual(p['object-src'], ["'none'"]);
-  for (const url of [ENDPOINT, LOG_ENDPOINT].filter(Boolean)) {
+  for (const url of [ENDPOINT, LOG_ENDPOINT, RELEASES_API].filter(Boolean)) {
     assert.ok(p['connect-src'].includes(new URL(url).origin), `connect-src allows ${url}`);
   }
   // The CSP only covers what follows it, so it must come before any script or stylesheet.

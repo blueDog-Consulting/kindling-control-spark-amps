@@ -53,6 +53,7 @@
         <li><a href="#settings">Settings and About</a></li>
         <li><a href="#privacy">Privacy and error reports</a></li>
         <li><a href="#send-log">Sending your Console log</a></li>
+        <li><a href="#updates">Updates</a></li>
         <li><a href="#help">Getting help</a></li>
       </ol>
     </nav>
@@ -375,7 +376,7 @@
       <section id="settings">
         <h2>Settings and About</h2>
         <p>
-          The gear button in the top bar opens <strong>Settings</strong>. It opens the <strong>Footswitch…</strong> settings (see <a href="#footswitch">Footswitch</a>). In released apps it also holds the <strong>Send anonymous error reports</strong> switch (see <a href="#privacy">Privacy and error reports</a>) and the <strong>Send Console log…</strong> button (see <a href="#send-log">Sending your Console log</a>).
+          The gear button in the top bar opens <strong>Settings</strong>. It opens the <strong>Footswitch…</strong> settings (see <a href="#footswitch">Footswitch</a>). In released apps it also holds the <strong>Send anonymous error reports</strong> switch (see <a href="#privacy">Privacy and error reports</a>) the <strong>Send Console log…</strong> button (see <a href="#send-log">Sending your Console log</a>), and, in the desktop app and the Android app from GitHub, <strong>Updates</strong> (see <a href="#updates">Updates</a>).
           The <strong>About</strong> part shows which version and which app you're using (include both when you report a problem), with links to the source code, the issue tracker and this guide.
         </p>
       </section>
@@ -404,6 +405,7 @@
         </p>
         <p>
           Sending your whole Console log is a separate, one-off choice with its own preview: see <a href="#send-log">Sending your Console log</a>.
+          The desktop app and the Android app from GitHub also ask GitHub once a day whether there's a new version, without sending anything about you: see <a href="#updates">Updates</a>.
         </p>
       </section>
 
@@ -428,6 +430,31 @@
           The log goes to the project's error-report service, and a public GitHub issue is opened that links to it. That issue shows only the app, version and number of lines; the log itself and your note are not public.
           No ID for you or your device, your IP address or your location is sent. At most 3 logs can be sent per session.
         </p>
+      </section>
+
+      <!-- ------------------------------------------------------------------ -->
+      <section id="updates">
+        <h2>Updates</h2>
+        <p>
+          The desktop app (Windows, Linux, macOS) and the Android app you installed from the project's <a href="https://github.com/bluedog-consulting/kindling-control-spark-amps/releases" target="_blank" rel="noopener">GitHub Releases</a> page can update themselves.
+          The Android app from Google Play is updated by Google Play instead, and the iPhone/iPad app by the App Store, so they don't show this.
+        </p>
+        <p>
+          Once a day, when you open the app, it asks GitHub whether there's a newer version. If there is, it tells you, with a <strong>What's new</strong> link. Press <strong>Download and install</strong> to update, <strong>Later</strong> to be asked again tomorrow, or <strong>Skip this version</strong> to not be asked about that version again.
+          To check yourself, or to turn the daily check off, open <strong>Settings</strong> (the gear in the top bar) and use <strong>Updates</strong>.
+        </p>
+        <p>
+          Nothing is downloaded or installed unless you press the button. The app checks that the file it downloaded is exactly the one published on GitHub (its SHA-256 checksum) before it installs anything.
+          The check is a plain request to GitHub, which sees your IP address like any website you visit; it carries no ID for you, your device or your amp.
+        </p>
+        <p>What happens when you press <strong>Download and install</strong> depends on the app:</p>
+        <ul>
+          <li><strong>Windows:</strong> the installer opens and KindlingControl closes. Follow the installer. Windows may warn that the installer is from an unknown publisher; choose <strong>More info → Run anyway</strong>.</li>
+          <li><strong>Linux AppImage:</strong> the AppImage file is replaced with the new version and the app restarts. The folder it's in must be writable by you.</li>
+          <li><strong>Linux .deb and macOS:</strong> the new version is saved to your Downloads folder and opened with your system's installer, where you finish the update.</li>
+          <li><strong>Android:</strong> Android asks you to confirm the update. The first time, it may instead open a settings screen asking whether to allow installs from KindlingControl: allow it, come back, and press <strong>Install</strong>. If Android says the app wasn't installed, the copy you have was signed differently. Uninstalling deletes <strong>My presets</strong>, so first export the presets you want to keep (<a href="#library">Presets tab → Export</a>), then uninstall, install the new version from GitHub and import them again. Test builds don't offer updates at all.</li>
+        </ul>
+        <p>Updating closes the app, which disconnects the amp. A normal update keeps your saved presets and settings.</p>
       </section>
 
       <section id="help">

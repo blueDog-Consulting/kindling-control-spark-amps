@@ -4,6 +4,8 @@
 #
 #   npm run release:android -- [vX.Y.Z] [--debug] [--skip-install] [--no-notes] [--version-code N]
 #
+# Two build flavours (android/app/build.gradle): the .apk is "direct" (GitHub Releases; has the in-app
+# updater and REQUEST_INSTALL_PACKAGES), the .aab is "play" (Google Play; neither).
 # Signed build (apk + aab for Google Play) needs your keystore:
 #   ANDROID_KEYSTORE_FILE=~/keys/release.jks ANDROID_KEY_ALIAS=kindling-control npm run release:android
 # Passwords are read from ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_PASSWORD, or prompted for (hidden).
@@ -150,20 +152,20 @@ props=(-PversionName="$version" -PversionCode="$code")
 (
   cd android
   if $signed; then
-    ./gradlew --no-daemon assembleRelease bundleRelease "${props[@]}"
+    ./gradlew --no-daemon assembleDirectRelease bundlePlayRelease "${props[@]}"
   else
-    ./gradlew --no-daemon assembleDebug "${props[@]}"
+    ./gradlew --no-daemon assembleDirectDebug "${props[@]}"
   fi
 )
 
 if $signed; then
-  if [ ! -f android/app/build/outputs/apk/release/app-release.apk ]; then
-    echo "error: Gradle did not sign the release build (it produced app-release-unsigned.apk)." >&2
+  if [ ! -f android/app/build/outputs/apk/direct/release/app-direct-release.apk ]; then
+    echo "error: Gradle did not sign the release build (it produced app-direct-release-unsigned.apk)." >&2
     echo "  Check ANDROID_KEYSTORE_FILE ($ANDROID_KEYSTORE_FILE) and the alias/passwords." >&2
     exit 1
   fi
-  cp android/app/build/outputs/apk/release/app-release.apk "out/kindling-control-$version-android$suffix.apk"
-  cp android/app/build/outputs/bundle/release/app-release.aab "out/kindling-control-$version-android$suffix.aab"
+  cp android/app/build/outputs/apk/direct/release/app-direct-release.apk "out/kindling-control-$version-android$suffix.apk"
+  cp android/app/build/outputs/bundle/playRelease/app-play-release.aab "out/kindling-control-$version-android$suffix.aab"
   echo
   aab="out/kindling-control-$version-android$suffix.aab"
   sha256() { sed -n 's/^[[:space:]]*SHA-\{0,1\}256:[[:space:]]*//p' | sed -n 1p; }
@@ -187,7 +189,7 @@ if $signed; then
   fi
   echo "Verified: $aab is signed with the upload key ($want)."
 else
-  cp android/app/build/outputs/apk/debug/app-debug.apk "out/kindling-control-$version-android-debug$suffix.apk"
+  cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk "out/kindling-control-$version-android-debug$suffix.apk"
   echo "Debug-signed APK only; Google Play will not accept it."
 fi
 # Play "What's new" text from release-notes/<version>/android.txt, as the release job does in CI.
