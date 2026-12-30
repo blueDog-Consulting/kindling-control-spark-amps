@@ -76,7 +76,9 @@ build/                   generated desktop icons for electron-builder (committed
                          android-debug.yml (PR -> debug APK as a workflow artifact, not a release),
                          ios-build.yml (PR -> unsigned iOS Simulator build, proves iOS compiles),
                          autofix.yml (error-report or bug issue -> Workers AI fix -> draft PR),
-                         issue-platforms.yml (issue form "App" answer -> platform:* labels)
+                         issue-platforms.yml (issue form "App" answer -> platform:* labels),
+                         pr-opened.yml + review.yml (Claude PR review; `/review` comment)
+.github/review/          the PR review bot (index.mjs, lib.mjs, own package.json with @anthropic-ai/sdk); docs/REVIEW.md
 .github/ISSUE_TEMPLATE/  issue forms: bug.yml, feature.yml, config.yml (docs/ISSUES.md)
 .github/dependabot.yml   weekly grouped GitHub Actions updates (14-day cooldown); npm is not covered
 .github/feature-workflow.json  switch and limits for the feature-request workflow (tools/feature-sweep.js)
@@ -85,7 +87,7 @@ test/                    node:test suites; test/fixtures holds real captures
 release-notes/           versioned store "What's new" text: <version>/android.txt, macos.txt
 TRADEMARKS.md            what forks may do with the name, logo, app ID and store presence (the GPL covers the code only)
 docs/                    PROTOCOL.md (wire format), APPS.md (building apps), CAPTURE.md (sniffing the official app), RELEASING.md, FOOTSWITCH.md (pedals),
-                         TELEMETRY.md (anonymous error reports), FEATURE-WORKFLOW.md (feature requests -> Superpowers plan/build PRs),
+                         TELEMETRY.md (anonymous error reports), REVIEW.md (Claude PR review), FEATURE-WORKFLOW.md (feature requests -> Superpowers plan/build PRs),
                          ISSUES.md (issue forms, platform labels, the project board),
                          STACK-REVIEW-<date>.md (dated stack reviews: verdict, iOS fit, upkeep dates; point-in-time, re-check before acting)
 telemetry/               Cloudflare Worker (worker.js, wrangler.jsonc, schema.sql for D1) that receives error reports and Console logs and opens issues; deployed by Cloudflare Workers Builds on every push to main
@@ -211,6 +213,14 @@ npm run release:ios -- v0.3.0           # macOS + Xcode: unsigned iOS Simulator 
 - **Two phases:** *plan* runs `superpowers:brainstorming` with no questions (each question becomes a written **Assumption**) and `superpowers:writing-plans`, committing `docs/plans/issue-<n>-<slug>-{design,plan}.md` to `claude/feature-<n>-<slug>` as a **draft** PR and labelling the issue `superpowers:planned`. *implement* runs only after a maintainer adds `superpowers:approved`: `superpowers:subagent-driven-development` with TDD on the same branch; `npm test`, `npm run check:docs` and `node tools/feature-sweep.js check-paths` must pass; the PR stays a draft (`superpowers:implemented`). Never merge or mark ready.
 - **Limits:** `maxRunsPerIssue` 5 (runs are counted by `<!-- feature-sweep:run -->` in issue comments; at the limit the issue gets `superpowers:blocked`), `maxIssuesPerSweep` 1, and `deniedPaths` (`LICENSE`, `.github/workflows/`, `telemetry/`, `.claude/`, the config, the selector and `tools/check-docs.js`). Don't let the workflow edit its own guard rails.
 - `.claude/settings.json` enables `superpowers@superpowers-marketplace` for **every** Claude Code session in this repo; the skill falls back to reading a clone of obra/superpowers if the plugin doesn't load. `.claude/` and the config count as material paths for the docs rule.
+
+## Pull request review (`/review`)
+
+- `.github/workflows/review.yml` + `.github/review/index.mjs` review pull requests with Claude (Anthropic API, secret `ANTHROPIC_API_KEY`; model `claude-opus-5-6`, or the repo variable `REVIEW_MODEL`). Without the secret it logs a notice and does nothing. Full description: `docs/REVIEW.md`.
+- **Triggers:** a maintainer's (`OWNER`/`MEMBER`/`COLLABORATOR`) comment starting `/review` on a PR always reviews it. Otherwise `pr-opened.yml` (no secrets, runs the PR's copy, only signals) and `CI` finishing start `review.yml` through `workflow_run`: it reviews contributors' non-draft PRs (not maintainers' or bots', max 5 per author per day), re-reviews any PR that already has a review when new commits arrive (max 10 a day), and otherwise just updates the label from the checks. If CI's workflow `name:` changes, or another check workflow should count, update the `workflows:` list in `review.yml`.
+- **Output:** always a `COMMENT` review (never approve or request changes) marked `<!-- review-bot -->`, with inline comments only on changed lines; labels `needs-fixes` / `ready-to-merge` (outcome + checks; the review body records `<!-- outcome: … -->` so the label can be recomputed) and `sensitive` from file paths (`SENSITIVE` in `lib.mjs`). It adds **no type labels** and doesn't triage issues, because `bug` starts auto-fix and `enhancement` the feature workflow; keep it that way. Maintainer replies to a finding settle it on the next review.
+- **Security:** the job runs from the default branch only (`workflow_run`/`issue_comment`, checkout of `default_branch`, `persist-credentials: false`), never checks out or runs PR code, and gives Claude no tools; the script validates its JSON and `defuse()`s mentions, links, images and HTML. Keep all of that. `.github/review/` is in the feature workflow's `deniedPaths` and is a material path.
+- `@anthropic-ai/sdk` is pinned in `.github/review/package.json` (exact, at least 14 days old, like every other dependency), with its own lockfile; `npm ci --ignore-scripts` installs it in the job. Tests: `test/review-bot.test.js` (pure helpers in `lib.mjs`).
 
 ## Issues and labels
 

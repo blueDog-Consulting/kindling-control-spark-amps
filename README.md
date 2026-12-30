@@ -112,7 +112,7 @@ The protocol itself is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 | `test/` | `node:test` suites and real-capture fixtures |
 | `src/guide/` | the user guide, shown in the app's Help panel (the website also serves a copy at `/guide/`) |
 | `telemetry/` | Cloudflare Worker (+ D1 schema) that receives the apps' anonymous error reports and opens issues ([TELEMETRY.md](docs/TELEMETRY.md)) |
-| `docs/` | [PROTOCOL.md](docs/PROTOCOL.md), [APPS.md](docs/APPS.md), [CAPTURE.md](docs/CAPTURE.md), [RELEASING.md](docs/RELEASING.md), [TELEMETRY.md](docs/TELEMETRY.md), [FEATURE-WORKFLOW.md](docs/FEATURE-WORKFLOW.md), [FOOTSWITCH.md](docs/FOOTSWITCH.md), [STACK-REVIEW-2026-11-29.md](docs/STACK-REVIEW-2026-11-29.md) |
+| `docs/` | [PROTOCOL.md](docs/PROTOCOL.md), [APPS.md](docs/APPS.md), [CAPTURE.md](docs/CAPTURE.md), [RELEASING.md](docs/RELEASING.md), [TELEMETRY.md](docs/TELEMETRY.md), [FEATURE-WORKFLOW.md](docs/FEATURE-WORKFLOW.md), [REVIEW.md](docs/REVIEW.md), [FOOTSWITCH.md](docs/FOOTSWITCH.md), [STACK-REVIEW-2026-11-29.md](docs/STACK-REVIEW-2026-11-29.md) |
 | `.github/workflows/` | CI (tests + docs check), the tag-driven app releases, and the error-report auto-fix agent |
 
 ## Development
@@ -138,6 +138,10 @@ If the user agrees (the apps ask on first run; the switch is in **Settings**, th
 ## Feature requests
 
 Open feature requests (type **Feature** or label `enhancement`) from maintainers are planned by a scheduled Claude Code cloud session with the [Superpowers](https://github.com/obra/superpowers) skills: it posts the design and plan as a **draft** PR, and builds it in that PR once a maintainer adds `superpowers:approved`. Switch it off with `enabled` in `.github/feature-workflow.json`. Details: [docs/FEATURE-WORKFLOW.md](docs/FEATURE-WORKFLOW.md).
+
+## Pull request reviews
+
+Claude reviews contributors' pull requests automatically, and any pull request when a maintainer comments `/review`. It posts a review with inline comments and labels the pull request `needs-fixes` or `ready-to-merge` (plus `sensitive` for risky paths), but never approves or merges. It needs an `ANTHROPIC_API_KEY` Actions secret and does nothing without one. Details: [docs/REVIEW.md](docs/REVIEW.md).
 
 ## Reporting bugs and requesting features
 

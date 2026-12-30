@@ -1,0 +1,64 @@
+# Reviews pull requests with Claude: contributors' pull requests automatically, and
+# any pull request when a maintainer comments /review. How it works and how to
+# tune it: docs/REVIEW.md.
+#
+# This job holds an API key and a write token while handling text and diffs
+# written by strangers, so:
+#   - it checks out the default branch only, never the pull request
+#   - the pull request's code is fetched as text and never run
+#   - Claude gets no tools; it returns JSON that the script validates and posts
+# Keep all three true when editing.
+name: PR review
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_run:
+    # CI is here because its result decides the review labels. Either can start a
+    # review: a waiting run is dropped when a newer one queues, so the last one
+    # has to be able to do the whole job.
+    workflows: [PR opened, CI]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  # One at a time per PR; workflow_run has no PR number, so use its branch.
+  group: review-${{ github.event.issue.number || format('{0}-{1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch) || github.run_id }}
+
+jobs:
+  review:
+    if: >-
+      (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion)) ||
+      (github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+        startsWith(github.event.comment.body, '/review'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      # Pinned to commits, because this job has a write token and an API key.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+
+      - run: npm ci --ignore-scripts
+        working-directory: .github/review
+
+      - run: node .github/review/index.mjs
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REVIEW_MODEL: ${{ vars.REVIEW_MODEL }}
