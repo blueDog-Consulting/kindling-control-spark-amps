@@ -62,17 +62,23 @@ GitHub token only once.
 
    ```json
    "match": {
-     "subject_prefix": "repo:blueDog-Consulting/kindling-control-spark-amps:ref:refs/heads/main",
+     "subject_prefix": "repo:blueDog-Consulting@155187787/kindling-control-spark-amps@1441428526:ref:refs/heads/main",
      "audience": "https://api.anthropic.com",
      "claims": {
-       "repository_owner": "blueDog-Consulting",
+       "repository_id": "1441428526",
+       "repository_owner_id": "155187787",
        "job_workflow_ref": "blueDog-Consulting/kindling-control-spark-amps/.github/workflows/review.yml@refs/heads/main"
      }
    }
    ```
 
-   `subject_prefix` is case-sensitive, and GitHub writes the owner as
-   `blueDog-Consulting`. Don't widen it to `pull_request` runs: `pr-opened.yml`
+   This organization's tokens use GitHub's subject format with ids
+   (`repo:<owner>@<owner id>/<repo>@<repo id>:…`), seen on a real run on
+   2026-12-30, so a plain `repo:blueDog-Consulting/…` prefix never matches.
+   Claim values are compared exactly and as strings, and `main` isn't a
+   protected branch (`ref_protected` is `"false"`), so don't require
+   `ref_protected: "true"`. Pinning ids rather than names also survives a
+   rename. A claim that differs fails with `match_claim_value_mismatch`. Don't widen it to `pull_request` runs: `pr-opened.yml`
    never asks for a token, and nothing else needs one. Scope `workspace:developer`
    is enough.
 3. Add these as Actions **variables** (Settings → Secrets and variables →
@@ -90,7 +96,7 @@ run log says so), so forks don't fail. To turn reviews off, delete
 `ANTHROPIC_FEDERATION_RULE_ID`, disable the rule in the Console, or disable the
 **PR review** workflow in the Actions tab. A failed exchange is a `401
 Authentication failed`; the Console's authentication history says which check
-failed (usually `match_subject_prefix`).
+failed (`match_subject_prefix`, `match_claim_value_mismatch`, …).
 
 The model is `claude-opus-5-6`. Set an Actions *variable* named `REVIEW_MODEL`
 to use another; pick one that supports effort, structured outputs and
