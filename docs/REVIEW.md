@@ -89,7 +89,7 @@ GitHub token only once.
    | `ANTHROPIC_FEDERATION_RULE_ID` | the rule's `fdrl_…` id |
    | `ANTHROPIC_ORGANIZATION_ID` | the organization id (Console → Organization) |
    | `ANTHROPIC_SERVICE_ACCOUNT_ID` | optional: the rule's `svac_…` service account |
-   | `ANTHROPIC_WORKSPACE_ID` | only if the rule covers more than one workspace |
+   | `ANTHROPIC_WORKSPACE_ID` | optional: a `wrkspc_…` id. Unset means `default`, the organization's Default Workspace, which a rule with **Enable in all workspaces** needs named (otherwise the exchange fails with `workspace_id_required`) |
 
 Until the first two exist, the workflow runs and does nothing (a notice in the
 run log says so), so forks don't fail. To turn reviews off, delete

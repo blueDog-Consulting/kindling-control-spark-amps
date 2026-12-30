@@ -109,7 +109,8 @@ function anthropic() {
       federationRuleId: process.env.ANTHROPIC_FEDERATION_RULE_ID,
       organizationId: process.env.ANTHROPIC_ORGANIZATION_ID,
       serviceAccountId: process.env.ANTHROPIC_SERVICE_ACCOUNT_ID || undefined,
-      workspaceId: process.env.ANTHROPIC_WORKSPACE_ID || undefined,
+      // A rule enabled in all workspaces needs one named; 'default' is the org's Default Workspace.
+      workspaceId: process.env.ANTHROPIC_WORKSPACE_ID || 'default',
       baseURL: 'https://api.anthropic.com',
       fetch,
     }),
