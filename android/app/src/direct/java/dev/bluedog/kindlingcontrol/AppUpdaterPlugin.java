@@ -1,6 +1,7 @@
 package dev.bluedog.kindlingcontrol;
 
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -74,7 +75,9 @@ public class AppUpdaterPlugin extends Plugin {
     @PluginMethod
     public void info(PluginCall call) {
         JSObject ret = new JSObject();
-        ret.put("available", !PLAY_STORE.equals(installer()));
+        // A debug-signed build (PR test APKs) can never update to a release-signed one: Android refuses it.
+        boolean debuggable = (getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        ret.put("available", !debuggable && !PLAY_STORE.equals(installer()));
         ret.put("canInstall", canInstall());
         try {
             PackageInfo self = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);

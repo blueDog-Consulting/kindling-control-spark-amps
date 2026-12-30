@@ -720,6 +720,7 @@ const UPDATE_HOW = {
 };
 
 function showUpdate(update) {
+  queuedOffer = null;
   pendingUpdate = update;
   const d = $('#update-dialog');
   $('#update-version').textContent = update.version;
@@ -828,11 +829,22 @@ $('#update-install').addEventListener('click', async () => {
   }
 });
 
-/** Show an update found by the automatic check, but never on top of another dialog (wait for it to close). */
+/**
+ * Show an update found by the automatic check, but never on top of another dialog: wait for it to close.
+ * At most one offer waits, and showUpdate() (e.g. a manual check in the meantime) or a skip cancels it.
+ */
+let queuedOffer = null;
 function offerUpdate(update) {
+  queuedOffer = update;
+  tryQueuedOffer();
+}
+function tryQueuedOffer() {
+  if (!queuedOffer) return;
   const open = document.querySelector('dialog[open]');
-  if (open) open.addEventListener('close', () => offerUpdate(update), { once: true });
-  else showUpdate(update);
+  if (open) return open.addEventListener('close', tryQueuedOffer, { once: true });
+  const update = queuedOffer;
+  queuedOffer = null;
+  if (updater.skipped !== update.version) showUpdate(update);
 }
 
 if (!useMock && VERSION !== 'dev') {
