@@ -178,6 +178,7 @@ export function createUpdater({
   const available = !!target && !!parseVersion(current);
   let busy = false;
   let downloaded = null; // { version, file } once a download has been checked
+  let downloadingVersion = null;
   const withProgress = async (off, fn) => {
     try {
       return await fn();
@@ -228,6 +229,10 @@ export function createUpdater({
       if (update && !manual && settings.skipped === update.version) return null;
       return update;
     },
+    /** The version being downloaded right now, or null. */
+    get downloading() {
+      return downloadingVersion;
+    },
     /** True once `update`'s file has been downloaded and checked, so install() needs no download. */
     isDownloaded(update) {
       return !!update && downloaded?.version === update.version;
@@ -243,6 +248,7 @@ export function createUpdater({
       if (this.isDownloaded(update)) return;
       if (busy) throw new Error('an update is already downloading');
       busy = true;
+      downloadingVersion = update.version;
       try {
         const { url, sha256, size, name } = update.asset;
         downloaded = null;
@@ -252,6 +258,7 @@ export function createUpdater({
         downloaded = { version: update.version, file };
       } finally {
         busy = false;
+        downloadingVersion = null;
       }
     },
     /**
@@ -262,7 +269,13 @@ export function createUpdater({
     async install(update) {
       if (!available) throw new Error('updates are not available in this app');
       if (!this.isDownloaded(update)) throw new Error('download the update first');
-      return target.app === 'desktop' ? desktop.updates.install(downloaded.file) : plugin.install({ file: downloaded.file });
+      try {
+        return await (target.app === 'desktop' ? desktop.updates.install(downloaded.file) : plugin.install({ file: downloaded.file }));
+      } catch (err) {
+        // the file may be gone or changed (antivirus, cleared cache): the next press downloads it again
+        downloaded = null;
+        throw err;
+      }
     },
   };
 }

@@ -729,9 +729,11 @@ function showUpdate(update) {
   $('#update-how').textContent = UPDATE_HOW[installKind(updater.target)];
   $('#update-progress').hidden = true;
   $('#update-bytes').textContent = '';
-  $('#update-state').textContent = updater.isDownloaded(update) ? 'Already downloaded and checked.' : '';
+  const running = updater.downloading === update.version; // a download that carried on after the dialog closed
+  $('#update-progress').hidden = !running;
+  $('#update-state').textContent = running ? 'Downloading…' : updater.isDownloaded(update) ? 'Already downloaded and checked.' : '';
   $('#update-install').textContent = updater.isDownloaded(update) ? 'Install' : 'Download and install';
-  $('#update-install').disabled = false;
+  $('#update-install').disabled = running;
   d.returnValue = '';
   if (!d.open) d.showModal();
 }
@@ -798,7 +800,7 @@ $('#update-install').addEventListener('click', async () => {
       bytes.textContent = '';
       logLine('info', `update: downloaded and checked ${update.asset.name}`);
     }
-    if (!d.open || pendingUpdate !== update) {
+    if (!d.open || pendingUpdate?.version !== update.version) {
       toast(`KindlingControl ${update.version} is downloaded. Install it from Settings → Updates.`, 'ok');
       return;
     }
@@ -821,6 +823,7 @@ $('#update-install').addEventListener('click', async () => {
     bytes.textContent = '';
     if (d.open) say(`The update didn't work: ${err.message}`);
     else toast(`The update didn't work: ${err.message}`, 'warn');
+    $('#update-install').textContent = updater.isDownloaded(update) ? 'Install' : 'Download and install';
     $('#update-install').disabled = false;
   }
 });

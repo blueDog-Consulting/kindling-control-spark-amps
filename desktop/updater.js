@@ -130,7 +130,8 @@ export async function install(file, kind, sys) {
       await rename(next, target); // atomic on one file system; the running copy keeps its old inode
     } catch (err) {
       await rm(next, { force: true });
-      throw new Error(`couldn't replace ${basename(target)} (${err.code ?? err.message}); the new version is in ${file}`);
+      // no file names or paths: this message can end up in an (opted-in) error report
+      throw new Error(`couldn't replace the AppImage (${err.code ?? 'error'}); check that its folder is writable`);
     }
     await rm(file, { force: true });
     sys.relaunch(target);

@@ -4,6 +4,7 @@
 
 import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron';
 import { spawn } from 'node:child_process';
+import { rm } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join, normalize, sep } from 'node:path';
 import * as updater from './updater.js';
@@ -125,6 +126,8 @@ ipcMain.handle('update:download', async (e, req) => {
   // Everything else goes to this user's own app-data folder, never a shared temp folder.
   const dir = kind === 'deb' || kind === 'dmg' ? app.getPath('downloads') : join(app.getPath('userData'), 'updates');
   updateFile = null;
+  // the private folder holds only the current update: clear older installers (never the Downloads folder)
+  if (kind === 'nsis' || kind === 'appimage') await rm(dir, { recursive: true, force: true });
   const file = await updater.download(req, {
     dir,
     kind,

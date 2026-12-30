@@ -267,6 +267,42 @@ test('Android install: a second press after the permission screen installs witho
   ]);
 });
 
+test('a failed install forgets the download, so the next press downloads again', async () => {
+  let downloads = 0;
+  let fail = true;
+  const desktop = {
+    updates: {
+      download: async () => (++downloads, '/tmp/x.exe'),
+      install: async () => {
+        if (fail) throw new Error('the downloaded file changed since it was checked; download it again');
+        return { status: 'started' };
+      },
+    },
+  };
+  const u = createUpdater({ current: '0.4.0', target: WIN, desktop, plugin: null });
+  const update = findUpdate([release('0.5.0', ALL)], { current: '0.4.0', target: WIN });
+  await u.download(update);
+  await assert.rejects(u.install(update), /changed/);
+  assert.equal(u.isDownloaded(update), false);
+  fail = false;
+  await u.download(update);
+  assert.equal(downloads, 2);
+  assert.equal((await u.install(update)).status, 'started');
+});
+
+test('downloading names the version while its download runs', async () => {
+  let finish;
+  const desktop = { updates: { download: () => new Promise((r) => (finish = r)) } };
+  const u = createUpdater({ current: '0.4.0', target: WIN, desktop, plugin: null });
+  const update = findUpdate([release('0.5.0', ALL)], { current: '0.4.0', target: WIN });
+  assert.equal(u.downloading, null);
+  const p = u.download(update);
+  assert.equal(u.downloading, '0.5.0');
+  finish('/tmp/x.exe');
+  await p;
+  assert.equal(u.downloading, null);
+});
+
 test('install refuses files from anywhere but this repository\'s releases, and one download at a time', async () => {
   let release_;
   const desktop = { updates: { download: () => new Promise((r) => (release_ = r)), install: async () => ({ status: 'started' }) } };

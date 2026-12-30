@@ -143,13 +143,13 @@ test('install (AppImage): replaces the AppImage, keeps it executable, and restar
   assert.deepEqual((await readdir(dir)).sort(), ['KindlingControl.AppImage'], 'download and temp file removed');
 });
 
-test('install (AppImage): a folder it can\'t write to fails with where the download is', async () => {
+test('install (AppImage): a folder it can\'t write to fails without naming the user\'s files', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'kc-appimage-'));
   const downloaded = join(dir, APPIMAGE);
   await writeFile(downloaded, body);
   await assert.rejects(
     install(downloaded, 'appimage', { appImage: join(dir, 'missing-folder', 'KC.AppImage'), relaunch: () => assert.fail() }),
-    /couldn't replace KC\.AppImage .*the new version is in/,
+    /couldn't replace the AppImage \((ENOENT|EACCES|[A-Z]+)\); check that its folder is writable$/,
   );
 });
 
