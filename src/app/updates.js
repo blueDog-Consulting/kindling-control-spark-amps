@@ -15,6 +15,12 @@ export const REPO = 'bluedog-consulting/kindling-control-spark-amps';
 export const RELEASES_API = `https://api.github.com/repos/${REPO}/releases?per_page=20`;
 /** Downloads must come from this repository's release files (checked again natively). */
 export const DOWNLOAD_PREFIX = `https://github.com/${REPO}/releases/download/`;
+
+/** A release file URL of this repository: the prefix, one tag segment, a file name. No dot segments. */
+export function isReleaseUrl(url) {
+  const u = String(url ?? '');
+  return u.toLowerCase().startsWith(DOWNLOAD_PREFIX.toLowerCase()) && /^v[0-9A-Za-z.-]+\/[^/%?#\\]+$/.test(u.slice(DOWNLOAD_PREFIX.length));
+}
 export const STORAGE_KEY = 'kindling-control.updates.v1';
 export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -91,7 +97,7 @@ export function findUpdate(releases, { current, target }) {
     const asset = (r.assets ?? []).find((a) => pattern.test(a?.name ?? ''));
     const sha256 = /^sha256:([0-9a-f]{64})$/i.exec(asset?.digest ?? '')?.[1]?.toLowerCase();
     const url = asset?.browser_download_url ?? '';
-    if (!asset || !sha256 || !url.toLowerCase().startsWith(DOWNLOAD_PREFIX.toLowerCase())) continue;
+    if (!asset || !sha256 || !isReleaseUrl(url) || !url.endsWith(`/${asset.name}`)) continue;
     return {
       version,
       tag: r.tag_name,
@@ -222,32 +228,41 @@ export function createUpdater({
       if (update && !manual && settings.skipped === update.version) return null;
       return update;
     },
+    /** True once `update`'s file has been downloaded and checked, so install() needs no download. */
+    isDownloaded(update) {
+      return !!update && downloaded?.version === update.version;
+    },
     /**
-     * Download and check the update's file, then start installing it. `onProgress({ received, total })`.
-     * Resolves { status }: 'started' (installer/restart under way, the app may close), 'opened' (.deb/.dmg
-     * handed to the system), or 'permission' (Android: the user has to allow installs from this app first,
-     * the settings screen is open; press again afterwards).
+     * Download and check the update's file (a file already downloaded for this version is reused, e.g. after
+     * Android asked for the install permission, or after the dialog was closed mid-download).
+     * `onProgress({ received, total })`. Installs nothing: call install() for that.
      */
-    async install(update, { onProgress = () => {} } = {}) {
+    async download(update, { onProgress = () => {} } = {}) {
       if (!available) throw new Error('updates are not available in this app');
+      if (!isReleaseUrl(update?.asset?.url)) throw new Error('not a release file');
+      if (this.isDownloaded(update)) return;
       if (busy) throw new Error('an update is already downloading');
-      if (!update?.asset?.url?.toLowerCase().startsWith(DOWNLOAD_PREFIX.toLowerCase())) throw new Error('not a release file');
       busy = true;
       try {
         const { url, sha256, size, name } = update.asset;
-        // A file downloaded for this version earlier (e.g. before Android asked for the install
-        // permission) is installed again without downloading it twice.
-        if (downloaded?.version !== update.version) {
-          downloaded = null;
-          const file = target.app === 'desktop'
-            ? await withProgress(desktop.updates.onProgress?.(onProgress), () => desktop.updates.download({ url, sha256, size, name }))
-            : (await withListener(plugin.addListener?.('progress', onProgress), () => plugin.download({ url, sha256, size, name }))).file;
-          downloaded = { version: update.version, file };
-        }
-        return target.app === 'desktop' ? await desktop.updates.install(downloaded.file) : await plugin.install({ file: downloaded.file });
+        downloaded = null;
+        const file = target.app === 'desktop'
+          ? await withProgress(desktop.updates.onProgress?.(onProgress), () => desktop.updates.download({ url, sha256, size, name }))
+          : (await withListener(plugin.addListener?.('progress', onProgress), () => plugin.download({ url, sha256, size, name }))).file;
+        downloaded = { version: update.version, file };
       } finally {
         busy = false;
       }
+    },
+    /**
+     * Start installing a downloaded update. Resolves { status }: 'started' (installer/restart under way, the
+     * app may close), 'opened' (.deb/.dmg handed to the system), or 'permission' (Android: the user has to
+     * allow installs from this app first; the settings screen is open, call install() again afterwards).
+     */
+    async install(update) {
+      if (!available) throw new Error('updates are not available in this app');
+      if (!this.isDownloaded(update)) throw new Error('download the update first');
+      return target.app === 'desktop' ? desktop.updates.install(downloaded.file) : plugin.install({ file: downloaded.file });
     },
   };
 }

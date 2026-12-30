@@ -36,6 +36,9 @@ public class AppUpdaterPlugin extends Plugin {
     static final String DOWNLOAD_PREFIX =
         "https://github.com/bluedog-consulting/kindling-control-spark-amps/releases/download/";
     private static final Pattern NAME = Pattern.compile("kindling-control-[0-9A-Za-z.-]+-android\\.apk");
+    /** What may follow DOWNLOAD_PREFIX: one tag segment and the file name. No '/', '%', '?' or '#' anywhere
+     *  else, so no dot segments (plain or percent-encoded) can lead to another repository. */
+    private static final Pattern REST = Pattern.compile("v[0-9A-Za-z.-]+/([^/%?#\\\\]+)");
     private static final String PLAY_STORE = "com.android.vending";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -88,11 +91,14 @@ public class AppUpdaterPlugin extends Plugin {
         String name = call.getString("name", "");
         String sha256 = call.getString("sha256", "").toLowerCase(Locale.ROOT);
         long size = call.getLong("size", 0L);
-        if (!url.toLowerCase(Locale.ROOT).startsWith(DOWNLOAD_PREFIX) || url.contains("?") || url.contains("#")) {
+        java.util.regex.Matcher rest = url.toLowerCase(Locale.ROOT).startsWith(DOWNLOAD_PREFIX)
+            ? REST.matcher(url.substring(DOWNLOAD_PREFIX.length()))
+            : null;
+        if (rest == null || !rest.matches()) {
             call.reject("not a KindlingControl release file");
             return;
         }
-        if (!NAME.matcher(name).matches() || !url.endsWith("/" + name)) {
+        if (!NAME.matcher(name).matches() || !name.equals(rest.group(1))) {
             call.reject("unexpected file name");
             return;
         }

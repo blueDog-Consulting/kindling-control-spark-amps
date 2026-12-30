@@ -2,10 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, writeFile, stat, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, stat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { packaging, checkRequest, download, install, DOWNLOAD_PREFIX } from '../desktop/updater.js';
+import { EventEmitter } from 'node:events';
+import { packaging, checkRequest, download, install, sha256File, DOWNLOAD_PREFIX } from '../desktop/updater.js';
 
 const URL_BASE = 'https://github.com/blueDog-Consulting/kindling-control-spark-amps/releases/download/v0.5.0/';
 const body = Buffer.from('pretend installer '.repeat(5000));
@@ -31,7 +32,14 @@ test('packaging: only a packaged app updates itself, and says how it was install
   assert.equal(packaging({ isPackaged: false, platform: 'win32' }), null);
   assert.equal(packaging({ isPackaged: true, platform: 'win32', env: {} }), 'nsis');
   assert.equal(packaging({ isPackaged: true, platform: 'darwin', env: {} }), 'dmg');
-  assert.equal(packaging({ isPackaged: true, platform: 'linux', env: { APPIMAGE: '/home/me/KC.AppImage' } }), 'appimage');
+  const mounted = { APPIMAGE: '/home/me/KC.AppImage', APPDIR: '/tmp/.mount_KCabc' };
+  assert.equal(packaging({ isPackaged: true, platform: 'linux', env: mounted, execPath: '/tmp/.mount_KCabc/kindling-control' }), 'appimage');
+  assert.equal(
+    packaging({ isPackaged: true, platform: 'linux', env: mounted, execPath: '/opt/KindlingControl/kindling-control' }),
+    'deb',
+    'a .deb install started from another AppImage inherits APPIMAGE but doesn\'t run from its APPDIR',
+  );
+  assert.equal(packaging({ isPackaged: true, platform: 'linux', env: { APPIMAGE: '/x.AppImage' }, execPath: '/x' }), 'deb');
   assert.equal(packaging({ isPackaged: true, platform: 'linux', env: {} }), 'deb');
   assert.equal(packaging({ isPackaged: true, platform: 'freebsd', env: {} }), null);
 });
@@ -42,6 +50,13 @@ test('checkRequest only accepts this repository\'s release files of the right ki
   assert.throws(() => checkRequest({ ...req(EXE), url: `https://example.com/${EXE}` }, 'nsis'), /not a KindlingControl release/);
   assert.throws(() => checkRequest({ ...req(EXE), url: `http://github.com/bluedog-consulting/kindling-control-spark-amps/releases/download/v1/${EXE}` }, 'nsis'), /not a/);
   assert.throws(() => checkRequest({ ...req(EXE), url: `${URL_BASE}${EXE}?x=1` }, 'nsis'), /not a/);
+  for (const rest of [
+    `../../../../evil/repo/releases/download/v1/${EXE}`,
+    `v1/../../../../evil/repo/releases/download/v1/${EXE}`,
+    `%2e%2e/%2e%2e/%2e%2e/%2e%2e/evil/repo/releases/download/v1/${EXE}`,
+    `v1/%2e%2e/${EXE}`,
+    `v1/sub/${EXE}`,
+  ]) assert.throws(() => checkRequest({ ...req(EXE), url: DOWNLOAD_PREFIX + rest }, 'nsis'), /not a KindlingControl release/, rest);
   assert.throws(() => checkRequest({ ...req(EXE), name: '../../evil.exe' }, 'nsis'), /file name/);
   assert.throws(() => checkRequest({ ...req(EXE), name: 'kindling-control-0.5.0-other.exe' }, 'nsis'), /file name/, 'name must match the URL');
   assert.throws(() => checkRequest(req(EXE), 'appimage'), /different kind/);
@@ -68,12 +83,43 @@ test('a damaged download is deleted, and an HTTP error fails', async () => {
   await assert.rejects(download(req(EXE), { dir, kind: 'nsis', fetchImpl: fakeFetch(body, { status: 404 }) }), /404/);
 });
 
+test('a write error (disk full, unwritable folder) fails the download instead of hanging', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'kc-update-'));
+  await mkdir(join(dir, `${EXE}.part`)); // the stream can't open a folder as its file: an 'error' event
+  await assert.rejects(download(req(EXE), { dir, kind: 'nsis', fetchImpl: fakeFetch(body) }), /EISDIR/);
+});
+
+test('sha256File re-checks a file before it is installed', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'kc-update-'));
+  await writeFile(join(dir, 'f'), body);
+  assert.equal(await sha256File(join(dir, 'f')), sha(body));
+});
+
+test('install (Windows): a blocked installer is an error and the app stays open', async () => {
+  let quit = false;
+  const sys = {
+    spawn: () => {
+      const child = new EventEmitter();
+      child.unref = () => {};
+      setImmediate(() => child.emit('error', Object.assign(new Error('spawn EACCES'), { code: 'EACCES' })));
+      return child;
+    },
+    quit: () => (quit = true),
+  };
+  await assert.rejects(install('/tmp/x.exe', 'nsis', sys), /couldn't start the installer \(EACCES\)/);
+  await new Promise((r) => setTimeout(r, 350));
+  assert.equal(quit, false);
+});
+
 test('install (Windows): runs the installer detached, then quits', async () => {
   const calls = [];
   const sys = {
     spawn: (f, args, opts) => {
       calls.push(['spawn', f, args, opts]);
-      return { unref: () => calls.push('unref') };
+      const child = new EventEmitter();
+      child.unref = () => calls.push('unref');
+      setImmediate(() => child.emit('spawn'));
+      return child;
     },
     quit: () => calls.push('quit'),
   };

@@ -728,7 +728,9 @@ function showUpdate(update) {
   $('#update-size').textContent = update.asset.size ? fmtSize(update.asset.size) : update.asset.name;
   $('#update-how').textContent = UPDATE_HOW[installKind(updater.target)];
   $('#update-progress').hidden = true;
-  $('#update-state').textContent = '';
+  $('#update-bytes').textContent = '';
+  $('#update-state').textContent = updater.isDownloaded(update) ? 'Already downloaded and checked.' : '';
+  $('#update-install').textContent = updater.isDownloaded(update) ? 'Install' : 'Download and install';
   $('#update-install').disabled = false;
   d.returnValue = '';
   if (!d.open) d.showModal();
@@ -746,8 +748,10 @@ async function checkUpdates({ manual }) {
     logLine('info', update ? `update: ${update.version} is available (${update.asset.name})` : 'update: this is the newest version');
     if (manual) status.textContent = update ? `Version ${update.version} is available.` : `You have the newest version (${VERSION}).`;
     if (update) {
-      if (manual) $('#settings-dialog').close();
-      showUpdate(update);
+      if (manual) {
+        $('#settings-dialog').close();
+        showUpdate(update);
+      } else offerUpdate(update);
     }
   } catch (err) {
     logLine('err', `update check failed: ${err.message}`);
@@ -765,49 +769,74 @@ $('#update-dialog').addEventListener('close', () => {
 $('#update-dialog').addEventListener('click', (e) => {
   if (e.target.closest('[data-help]')) $('#update-dialog').close();
 });
+// Download, then install only if the dialog is still open: closing it (Later, Skip, Escape) mid-download
+// lets the download finish in the background but never quits or restarts the app. The checked file is
+// kept, so pressing Download and install again later installs it straight away.
 $('#update-install').addEventListener('click', async () => {
-  if (!pendingUpdate) return;
+  const update = pendingUpdate;
+  if (!update) return;
+  const d = $('#update-dialog');
   const bar = $('#update-progress');
-  const stateEl = $('#update-state');
+  const bytes = $('#update-bytes');
+  const say = (text) => ($('#update-state').textContent = text); // the live region: state changes only
   $('#update-install').disabled = true;
-  bar.hidden = false;
-  bar.removeAttribute('value'); // indeterminate until the size is known
-  stateEl.textContent = 'Downloading…';
   try {
-    const result = await updater.install(pendingUpdate, {
-      onProgress: ({ received, total }) => {
-        if (total > 0) {
-          bar.max = total;
-          bar.value = received;
-          stateEl.textContent = `Downloading… ${fmtSize(received)} of ${fmtSize(total)}`;
-        }
-      },
-    });
-    logLine('info', `update: ${pendingUpdate.version} ${result.status}`);
-    bar.hidden = true;
+    if (!updater.isDownloaded(update)) {
+      bar.hidden = false;
+      bar.removeAttribute('value'); // indeterminate until the size is known
+      say('Downloading…');
+      await updater.download(update, {
+        onProgress: ({ received, total }) => {
+          if (total > 0) {
+            bar.max = total;
+            bar.value = received;
+            bytes.textContent = `${fmtSize(received)} of ${fmtSize(total)}`;
+          }
+        },
+      });
+      bar.hidden = true;
+      bytes.textContent = '';
+      logLine('info', `update: downloaded and checked ${update.asset.name}`);
+    }
+    if (!d.open || pendingUpdate !== update) {
+      toast(`KindlingControl ${update.version} is downloaded. Install it from Settings → Updates.`, 'ok');
+      return;
+    }
+    say('Installing…');
+    const result = await updater.install(update);
+    logLine('info', `update: ${update.version} ${result.status}`);
     if (result.status === 'permission') {
-      stateEl.textContent = 'Allow installs from KindlingControl in the screen that opened, then press Install.';
+      say('Allow installs from KindlingControl in the screen that opened, then press Install.');
       $('#update-install').textContent = 'Install';
       $('#update-install').disabled = false;
     } else if (result.status === 'opened') {
-      stateEl.textContent = 'Downloaded and checked. Finish the update in the installer that opened.';
-    } else {
-      stateEl.textContent = updater.target.app === 'android' ? 'Confirm the install in the window Android opened.' : 'Installing…';
+      say('Downloaded and checked. Finish the update in the installer that opened.');
+    } else if (updater.target.app === 'android') {
+      say('Confirm the install in the window Android opened.');
     }
   } catch (err) {
     logLine('err', `update failed: ${err.message}`);
     reportError('update', err);
     bar.hidden = true;
-    stateEl.textContent = `The update didn't work: ${err.message}`;
+    bytes.textContent = '';
+    if (d.open) say(`The update didn't work: ${err.message}`);
+    else toast(`The update didn't work: ${err.message}`, 'warn');
     $('#update-install').disabled = false;
   }
 });
+
+/** Show an update found by the automatic check, but never on top of another dialog (wait for it to close). */
+function offerUpdate(update) {
+  const open = document.querySelector('dialog[open]');
+  if (open) open.addEventListener('close', () => offerUpdate(update), { once: true });
+  else showUpdate(update);
+}
 
 if (!useMock && VERSION !== 'dev') {
   updateTarget()
     .then((target) => {
       updater = createUpdater({ current: VERSION, target, storage: safeLocalStorage() });
-      if (updater.due) setTimeout(() => checkUpdates({ manual: false }), 5000); // after startup and the first-run question
+      if (updater.due) setTimeout(() => checkUpdates({ manual: false }), 5000); // offerUpdate() waits for open dialogs
     })
     .catch((err) => logLine('err', `updates unavailable: ${err.message}`));
 }

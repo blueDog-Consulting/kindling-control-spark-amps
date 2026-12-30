@@ -9,6 +9,7 @@ import {
   updateTarget,
   createUpdater,
   installKind,
+  isReleaseUrl,
   RELEASES_API,
   STORAGE_KEY,
   CHECK_INTERVAL_MS,
@@ -108,6 +109,21 @@ test('drafts, pre-releases, files without a digest and foreign URLs are never of
   assert.equal(findUpdate(releases, { current: '0.4.0', target: ANDROID }).version, '0.5.0');
 });
 
+test('isReleaseUrl allows one tag segment and a file name, and no dot segments', () => {
+  assert.ok(isReleaseUrl(`${BASE}/v0.5.0/kindling-control-0.5.0-win-x64.exe`));
+  for (const rest of [
+    '../../../../evil/repo/releases/download/v1/kindling-control-9.9.9-win-x64.exe',
+    'v1/../../../evil/repo/releases/download/v1/x.exe',
+    'v1/%2e%2e/x.exe',
+    '%2e%2e/%2e%2e/x.exe',
+    'v1/x.exe?y=1',
+    'v1/x.exe#y',
+    'v1/sub/x.exe',
+    'v1/..\\x.exe',
+  ]) assert.equal(isReleaseUrl(`${BASE}/${rest}`), false, rest);
+  assert.equal(isReleaseUrl('https://example.com/kindling-control-spark-amps/releases/download/v1/x.exe'), false);
+});
+
 test('a pre-release build is offered the final version', () => {
   assert.equal(findUpdate([release('0.5.0', ALL)], { current: '0.5.0-beta.1', target: ANDROID }).version, '0.5.0');
 });
@@ -181,6 +197,7 @@ test('no updater without a target or in a dev build', async () => {
     assert.equal(u.available, false);
     assert.equal(u.due, false);
     assert.equal(await u.check(), null);
+    await assert.rejects(u.download({ asset: {} }), /not available/);
     await assert.rejects(u.install({ asset: {} }), /not available/);
   }
 });
@@ -208,7 +225,10 @@ test('desktop install: downloads through the bridge with progress, then installs
   const update = findUpdate([release('0.5.0', ALL)], { current: '0.4.0', target: WIN });
   const u = createUpdater({ current: '0.4.0', target: WIN, desktop, plugin: null });
   const progress = [];
-  assert.deepEqual(await u.install(update, { onProgress: (p) => progress.push(p) }), { status: 'started' });
+  await assert.rejects(u.install(update), /download the update first/);
+  await u.download(update, { onProgress: (p) => progress.push(p) });
+  assert.equal(u.isDownloaded(update), true);
+  assert.deepEqual(await u.install(update), { status: 'started' });
   assert.deepEqual(calls[0], ['download', { url: update.asset.url, sha256: 'a'.repeat(64), size: 1234, name: 'kindling-control-0.5.0-win-x64.exe' }]);
   assert.equal(calls[1], 'off');
   assert.deepEqual(calls[2], ['install', '/tmp/update/file.exe']);
@@ -234,7 +254,9 @@ test('Android install: a second press after the permission screen installs witho
   };
   const update = findUpdate([release('0.5.0', ALL)], { current: '0.4.0', target: ANDROID });
   const u = createUpdater({ current: '0.4.0', target: ANDROID, desktop: null, plugin });
+  await u.download(update);
   assert.equal((await u.install(update)).status, 'permission');
+  await u.download(update); // pressing the button again: already downloaded, no second download
   assert.equal((await u.install(update)).status, 'started');
   assert.deepEqual(calls, [
     ['listen', 'progress'],
@@ -249,10 +271,14 @@ test('install refuses files from anywhere but this repository\'s releases, and o
   let release_;
   const desktop = { updates: { download: () => new Promise((r) => (release_ = r)), install: async () => ({ status: 'started' }) } };
   const u = createUpdater({ current: '0.4.0', target: WIN, desktop, plugin: null });
-  await assert.rejects(u.install({ version: '0.5.0', asset: { url: 'https://example.com/x.exe' } }), /not a release file/);
+  await assert.rejects(u.download({ version: '0.5.0', asset: { url: 'https://example.com/x.exe' } }), /not a release file/);
+  const dotted = `${BASE}/v1/../../../../evil/repo/releases/download/v1/kindling-control-9.9.9-win-x64.exe`;
+  await assert.rejects(u.download({ version: '9.9.9', asset: { url: dotted } }), /not a release file/);
   const update = findUpdate([release('0.5.0', ALL)], { current: '0.4.0', target: WIN });
-  const first = u.install(update);
-  await assert.rejects(u.install(update), /already downloading/);
+  const other = findUpdate([release('0.6.0', ALL)], { current: '0.4.0', target: WIN });
+  const first = u.download(update);
+  await assert.rejects(u.download(other), /already downloading/);
   release_('/tmp/x.exe');
-  assert.equal((await first).status, 'started');
+  await first;
+  assert.equal((await u.install(update)).status, 'started');
 });

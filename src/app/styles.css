@@ -627,7 +627,7 @@ dialog#bt-picker h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
 .reports-explainer { display: grid; gap: 0.4rem; }
 .settings-section > button:not(.linklike) { justify-self: start; }
 #update-progress { width: 100%; accent-color: var(--accent); }
-#update-progress[hidden], #updates-status:empty, #update-state:empty { display: none; }
+#update-progress[hidden], #updates-status:empty, #update-state:empty, #update-bytes:empty { display: none; }
 .log-preview {
   margin: 0; max-height: 14rem; overflow: auto; padding: 0.5rem; font-size: 0.75rem; line-height: 1.35;
   white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
