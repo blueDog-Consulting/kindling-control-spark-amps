@@ -1,0 +1,26 @@
+# Tells review.yml that a pull request is ready to look at or has new commits, and
+# does nothing else. See docs/REVIEW.md.
+#
+# A fork's pull_request run gets no secrets, so it can't call Claude itself.
+# Finishing this run triggers review.yml through workflow_run, which does have
+# secrets but only ever runs the default branch's code. (pull_request_target
+# would do it in one file, but GitHub blocks it by default in public repos.)
+#
+# A pull request can edit this file. That's fine: review.yml trusts nothing from
+# it beyond "a run finished", and looks the pull request up itself.
+name: PR opened
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions: {}
+
+jobs:
+  signal:
+    # New commits count on drafts too: one that was reviewed needs another look.
+    if: ${{ !github.event.pull_request.draft || github.event.action == 'synchronize' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "Ready for review"
